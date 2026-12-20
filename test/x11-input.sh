@@ -22,6 +22,19 @@ state() {
   xdotool getwindowfocus
   xdotool getmouselocation --shell
 }
+ready() { printf '%s' '{"action":"inputReady"}' | python3 -I portable/desktop/system.py; }
+sleep .45
+[[ "$(ready)" == ready ]]
+xdotool keydown a
+sleep .45
+[[ "$(ready)" == busy ]]
+xdotool keyup a
+xdotool mousedown 1
+sleep .45
+[[ "$(ready)" == busy ]]
+xdotool mouseup 1
+sleep .45
+[[ "$(ready)" == ready ]]
 before=$(state)
 [[ "$(xdotool getactivewindow)" == "$window" ]]
 xdotool click 1

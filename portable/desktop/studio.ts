@@ -13,6 +13,7 @@ export const studioSchema = z
     history: z.boolean().default(true),
     continuous: z.boolean().default(false),
     voice: voiceSchema.prefault({}),
+    quietMeetings: z.boolean().default(false),
     speechVoice: z.string().max(500).default(""),
     recognition: z.enum(["auto", "tr", "en"]).default("auto"),
     reduced: z.boolean().default(false),

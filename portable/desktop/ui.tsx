@@ -119,7 +119,9 @@ function Dock() {
     [spoken, setSpoken] = useState(""),
     [speaking, setSpeaking] = useState(false);
   const remoteAudio = useRef<HTMLAudioElement | null>(null);
+  const [quiet, setQuiet] = useState("");
   function silence() {
+    setQuiet("");
     setSpoken("");
     speechSynthesis.cancel();
     const old = remoteAudio.current;
@@ -277,8 +279,8 @@ function Dock() {
     ),
     full: t("Kuyruk dolu.", "Queue full."),
     desktop: t(
-      "Erişilebilirlik izni, Wayland RemoteDesktop ve GlobalShortcuts portal izinleri, X11/xdotool veya kısayol kullanılamıyor.",
-      "Check Accessibility permission, Wayland RemoteDesktop and GlobalShortcuts permissions, X11/xdotool and shortcut availability.",
+      "Erişilebilirlik izni, Wayland RemoteDesktop ve GlobalShortcuts portal izinleri, X11/xdotool/libXss veya kısayol kullanılamıyor.",
+      "Check Accessibility permission, Wayland RemoteDesktop and GlobalShortcuts permissions, X11/xdotool/libXss and shortcut availability.",
     ),
     file: t(
       "Yeni bir dosya adı seç ve klasör iznini kontrol et.",
@@ -532,6 +534,25 @@ function Dock() {
   }
   async function read() {
     silence();
+    const ticket = ++seq.current;
+    async function allowed() {
+      const r = await call({ type: "speechStatus" }).catch(() => null);
+      if (ticket !== seq.current) return false;
+      if (r?.ok && r.value === "clear") return true;
+      setQuiet(
+        r?.ok && r.value === "meeting"
+          ? t(
+              "Görüşme algılandı. Yanıt sessiz.",
+              "Meeting detected. Reply muted.",
+            )
+          : t(
+              "Görüşme durumu doğrulanamadı. Yanıt sessiz.",
+              "Cannot check meetings. Reply muted.",
+            ),
+      );
+      return false;
+    }
+    if (!(await allowed())) return;
     if (studio.routes.tts) {
       const text = pronunciation(output, studio.voice.pronounce).spoken;
       if (text.length > 4096) {
@@ -543,7 +564,7 @@ function Dock() {
         );
         return;
       }
-      const id = ++seq.current;
+      const id = ticket;
       work(true);
       try {
         const r = await call({ type: "provider", action: "speak", text });
@@ -559,6 +580,7 @@ function Dock() {
           return;
         }
         if (typeof r.value !== "string") throw Error();
+        if (!(await allowed())) return;
         const audio = new Audio(
           URL.createObjectURL(
             new Blob([Uint8Array.from(atob(r.value), (c) => c.charCodeAt(0))], {
@@ -1231,6 +1253,7 @@ function Dock() {
               {t("Uyandırma sözü", "Wake phrase")} · {studio.voice.wake}
             </small>
           )}
+          {quiet && <small role="status">{quiet}</small>}
           {speaking && spoken && <mark>{spoken}</mark>}
           <article aria-live="polite">
             {busy

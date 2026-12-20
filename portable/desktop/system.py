@@ -29,8 +29,44 @@ def windows():
     return rows[:100]
 
 
+def input_ready():
+    import ctypes as c
+
+    class ScreenSaverInfo(c.Structure):
+        _fields_ = [("window", c.c_ulong), ("state", c.c_int),
+                    ("kind", c.c_int), ("until", c.c_ulong),
+                    ("idle", c.c_ulong), ("mask", c.c_ulong)]
+
+    x = c.CDLL("libX11.so.6")
+    saver = c.CDLL("libXss.so.1")
+    x.XOpenDisplay.restype = c.c_void_p
+    display = c.c_void_p(x.XOpenDisplay(None))
+    if not display:
+        return False
+    try:
+        x.XDefaultRootWindow.restype = c.c_ulong
+        root = c.c_ulong(x.XDefaultRootWindow(display))
+        keys = (c.c_ubyte * 32)()
+        if not x.XQueryKeymap(display, keys) or any(keys):
+            return False
+        windows_out = [c.c_ulong(), c.c_ulong()]
+        coords = [c.c_int() for _ in range(4)]
+        flags = c.c_uint()
+        if not x.XQueryPointer(display, root, *(c.byref(v) for v in windows_out + coords), c.byref(flags)):
+            return False
+        info = ScreenSaverInfo()
+        return (not (flags.value & 0x1f00)
+                and bool(saver.XScreenSaverQueryInfo(display, root, c.byref(info)))
+                and info.idle >= 300)
+    finally:
+        x.XCloseDisplay(display)
+
+
 def main():
     req = json.loads(sys.stdin.buffer.read(8192))
+    if req["action"] == "inputReady":
+        print("ready" if input_ready() else "busy")
+        return
     rows = windows()
     if req["action"] == "list":
         print(json.dumps(rows, ensure_ascii=False))

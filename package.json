@@ -1,6 +1,6 @@
 {
   "name": "talon",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Local-first Windows assistant with voice commands, OCR and desktop automation",
   "scripts": {
     "test": "node --test --test-concurrency=3 test/*.test.mjs",

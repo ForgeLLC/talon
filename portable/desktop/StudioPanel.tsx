@@ -535,6 +535,17 @@ export function StudioPanel({
           <Tabs.Content value="speech">
             <h2>{t("Yerel seslendirme", "Local speech")}</h2>
             <label>
+              <input
+                type="checkbox"
+                checked={value.quietMeetings}
+                onChange={(e) => update({ quietMeetings: e.target.checked })}
+              />
+              {t(
+                "Seslendirmeden önce pencere başlıklarını cihazda kontrol et. Görüşme algılanırsa veya kontrol yapılamazsa sessiz kal.",
+                "Check window titles locally before playback. Stay silent during detected meetings or if the check is unavailable.",
+              )}
+            </label>
+            <label>
               {t("Yanıt sesi", "Voice")}
               <select
                 value={value.speechVoice}

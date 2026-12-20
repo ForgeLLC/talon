@@ -29,6 +29,13 @@ guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processI
       CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) >= 0.16,
       CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved) >= 0.16,
       CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseDown) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .otherMouseDown) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyUp) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .flagsChanged) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseUp) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .rightMouseUp) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .otherMouseUp) >= 0.16,
       NSEvent.pressedMouseButtons == 0,
       NSEvent.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty else { exit(1) }
 switch action {

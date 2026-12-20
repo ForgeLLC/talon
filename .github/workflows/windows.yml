@@ -91,7 +91,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libglib2.0-dev pkg-config python3-gi dbus-daemon xvfb xdotool openbox xauth x11-utils python3-pyatspi wmctrl pulseaudio-utils cups-client libreoffice-writer gsettings-desktop-schemas
+          sudo apt-get install -y libglib2.0-dev pkg-config python3-gi dbus-daemon xvfb libxss1 xdotool openbox xauth x11-utils python3-pyatspi wmctrl pulseaudio-utils cups-client libreoffice-writer gsettings-desktop-schemas
       - name: Check local document transformations
         run: |
           python -I test/organize.py

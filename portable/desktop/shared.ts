@@ -16,6 +16,7 @@ import { studioSchema, type Studio } from "./studio";
 import { z } from "zod";
 import { profile } from "../../src/profile";
 export const ipc = z.union([
+  z.strictObject({ type: z.literal("speechStatus") }),
   z.strictObject({ type: z.literal("pauseDownload") }),
   z.strictObject({
     type: z.literal("download"),

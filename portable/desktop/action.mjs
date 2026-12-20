@@ -129,7 +129,7 @@ export async function perform(
       }
     });
     const state = mac || wayland ? "" : await linuxState();
-    await delay(420, undefined, { signal });
+    await delay(mac || wayland ? 420 : 650, undefined, { signal });
     const current = wayland ? null : screen.getCursorScreenPoint();
     if (
       win.isFocused() ||
@@ -146,6 +146,13 @@ export async function perform(
       );
     else {
       if (state !== (await linuxState())) fail("cancelled");
+      const ready = await native(
+        "/usr/bin/python3",
+        ["-I", join(process.resourcesPath, "system.py")],
+        Buffer.from(JSON.stringify({ action: "inputReady" })),
+        signal,
+      );
+      if (ready !== "ready") fail("cancelled");
       if (req.action === "type")
         await native(
           "/usr/bin/xdotool",

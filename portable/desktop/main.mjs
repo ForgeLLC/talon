@@ -1,3 +1,4 @@
+import { speechStatus } from "./meeting.mjs";
 import { visionBackup, reviewedImage } from "./provider-runtime.mjs";
 import { downloadVerified } from "../../runtime/verified-download";
 import { mkdir, lstat } from "node:fs/promises";
@@ -370,6 +371,7 @@ async function run(req, signal) {
   return dispatch(req, signal);
 }
 async function dispatch(req, signal) {
+  if (req.type === "speechStatus") return speechStatus(studio.quietMeetings, signal, native);
   if (req.type !== "line") reading = undefined;
   clearMark();
   clearAnnotation();

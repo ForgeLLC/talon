@@ -44,6 +44,19 @@ export function ReadingPanel({
     set(true);
     playing.current = true;
     try {
+      const status = await window.talon.request({ type: "speechStatus" });
+      if (token !== seq.current) return;
+      if (!status.ok || status.value !== "clear") {
+        playing.current = false;
+        set(false);
+        show(
+          t(
+            "Görüşme algılandı veya kontrol edilemedi. Okuma başlamadı.",
+            "Meeting detected or check unavailable. Reading skipped.",
+          ),
+        );
+        return;
+      }
       const r = await window.talon.request({ type: "readAlong", display });
       if (token !== seq.current) return;
       if (!r.ok || typeof r.value !== "string") throw Error();
