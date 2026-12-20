@@ -15,6 +15,6 @@ fi
 if [[ "${CI:-}" == true ]]; then
   curl -fsSL --retry 3 --max-time 360 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin -o "$stage/voice.bin"
   echo "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  $stage/voice.bin" | shasum -a 256 -c -
-  dist/native/whisper-cli -m "$stage/voice.bin" -l en -nt -np -ng -f - < "$src/samples/jfk.wav" > "$stage/speech.txt"
+  dist/native/whisper-cli -m "$stage/voice.bin" -l en -nt -np -ng -of transcript -f - < "$src/samples/jfk.wav" > "$stage/speech.txt"
   grep -qi "country" "$stage/speech.txt"
 fi

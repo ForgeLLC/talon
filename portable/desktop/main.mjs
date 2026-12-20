@@ -176,7 +176,7 @@ async function run(req, signal) {
     if (!(await hasModel())) fail("model");
     const text = await native(
       join(process.resourcesPath, "whisper-cli"),
-      ["-m", model, "-l", req.lang, "-nt", "-np", "-ng", "-f", "-"],
+      ["-m", model, "-l", req.lang, "-nt", "-np", "-ng", "-of", "transcript", "-f", "-"],
       wav,
       signal,
     ).catch(() => fail("audio"));
