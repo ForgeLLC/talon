@@ -120,7 +120,9 @@ function Dock() {
     [speaking, setSpeaking] = useState(false);
   const remoteAudio = useRef<HTMLAudioElement | null>(null);
   const [quiet, setQuiet] = useState("");
+  const playback = useRef(0);
   function silence() {
+    playback.current++;
     setQuiet("");
     setSpoken("");
     speechSynthesis.cancel();
@@ -534,10 +536,12 @@ function Dock() {
   }
   async function read() {
     silence();
-    const ticket = ++seq.current;
+    const ticket = seq.current;
+    const session = playback.current;
+    const stale = () => ticket !== seq.current || session !== playback.current;
     async function allowed() {
       const r = await call({ type: "speechStatus" }).catch(() => null);
-      if (ticket !== seq.current) return false;
+      if (stale()) return false;
       if (r?.ok && r.value === "clear") return true;
       setQuiet(
         r?.ok && r.value === "meeting"
@@ -568,7 +572,7 @@ function Dock() {
       work(true);
       try {
         const r = await call({ type: "provider", action: "speak", text });
-        if (id !== seq.current) return;
+        if (stale()) return;
         if (!r.ok) {
           show(
             errors[r.error] ||
@@ -596,7 +600,7 @@ function Dock() {
         setSpeaking(true);
         await audio.play();
       } catch {
-        if (seq.current === id) {
+        if (!stale()) {
           silence();
           show(t("Ses oynatılamadı.", "Playback failed."));
         }
@@ -620,19 +624,20 @@ function Dock() {
       );
       return;
     }
-    silence();
     const u = new SpeechSynthesisUtterance(
       pronunciation(output, studio.voice.pronounce).spoken,
     );
     u.rate = studio.voice.pace;
     u.voice = v;
     u.onboundary = (e) => {
+      if (session !== playback.current) return;
       if (e.name === "word") {
         const word = u.text.slice(e.charIndex).match(/^\S+/u)?.[0];
         if (word) setSpoken(word);
       }
     };
     u.onend = u.onerror = () => {
+      if (session !== playback.current) return;
       setSpeaking(false);
       setSpoken("");
     };
