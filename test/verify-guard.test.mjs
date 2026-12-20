@@ -39,3 +39,39 @@ test("Sonucu alınmayan adım yinelenmez ve etkin kaydı kapatılamaz", async ()
     delete globalThis.window;
   }
 });
+
+test("İlk işlem özet hesaplaması beklerken aynı hedef yeniden çalışmaz", async (t) => {
+  const original = globalThis.crypto.subtle.digest.bind(
+    globalThis.crypto.subtle,
+  );
+  let unblock;
+  const gate = new Promise((resolve) => {
+    unblock = resolve;
+  });
+  let count = 0;
+  t.mock.method(globalThis.crypto.subtle, "digest", async (...args) => {
+    count++;
+    if (count === 1) await gate;
+    return original(...args);
+  });
+  globalThis.window = { __TAURI_INTERNALS__: { invoke: async () => null } };
+  t.after(() => {
+    delete globalThis.window;
+  });
+  const run = () =>
+    guardAction(
+      "Seç",
+      ["örnek"],
+      async () => true,
+      () => false,
+    );
+  const first = run();
+  try {
+    await assert.rejects(run(), /sürüyor/);
+    assert.equal(count, 1);
+  } finally {
+    unblock();
+  }
+  assert.equal(await first, true);
+  assert.equal(await run(), true);
+});

@@ -92,38 +92,52 @@ try {
   const reduced = await p.evaluate(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  async function checkLogo() {
+  async function checkLogo(replayed = false) {
     if (!reduced) {
       const logo = await pageFor(true).catch(async () => {
         await p.evaluate(() => window.__TAURI_INTERNALS__.invoke("replay"));
         return pageFor(true);
       });
-      await logo
-        .locator("#stage canvas, #stage img.anchor")
-        .first()
-        .waitFor({ timeout: 4800 });
-      console.log(
-        "Açılış",
-        (await logo.locator("#stage canvas").count()) ? "WebGL" : "SVG",
-      );
-      assert.equal(await logo.locator("body").innerText(), "");
-      assert.equal(
+      try {
         await logo
-          .locator("body")
-          .evaluate((el) => getComputedStyle(el).backgroundColor),
-        "rgba(0, 0, 0, 0)",
-      );
-      await delay(220);
-      await logo
-        .screenshot({
-          path: "test/intro.png",
-          omitBackground: true,
-          scale: "css",
-        })
-        .catch((e) => {
-          if (!logo.isClosed()) throw e;
-        });
-      if (!logo.isClosed()) await logo.waitForEvent("close", { timeout: 4000 });
+          .locator("#stage canvas, #stage img.anchor")
+          .first()
+          .waitFor({ timeout: 4800 });
+        console.log(
+          "Açılış",
+          (await logo.locator("#stage canvas").count()) ? "WebGL" : "SVG",
+        );
+        assert.equal(await logo.locator("body").innerText(), "");
+        assert.equal(
+          await logo
+            .locator("body")
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
+          "rgba(0, 0, 0, 0)",
+        );
+        await delay(220);
+        await logo
+          .screenshot({
+            path: "test/intro.png",
+            omitBackground: true,
+            scale: "css",
+          })
+          .catch((e) => {
+            if (!logo.isClosed()) throw e;
+          });
+        if (!logo.isClosed())
+          await logo.waitForEvent("close", { timeout: 4000 });
+      } catch (error) {
+        // A late WebView attachment can miss the short splash. Check a fresh replay once.
+        if (
+          replayed ||
+          !logo.isClosed() ||
+          !(error instanceof Error) ||
+          !/page, context or browser has been closed/.test(error.message)
+        )
+          throw error;
+        await p.evaluate(() => window.__TAURI_INTERNALS__.invoke("replay"));
+        return checkLogo(true);
+      }
     }
     await delay(1060);
   }

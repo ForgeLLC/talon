@@ -42,6 +42,8 @@ jobs:
           npm ci --no-fund --no-audit
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node editor/pack.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test test/verify-guard.test.mjs test/routineCompiler.test.mjs
       - name: Prepare verified Whisper runtime
         run: ./runtime/voice.ps1 -Gpu
       - name: Build Windows x64
