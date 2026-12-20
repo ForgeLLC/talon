@@ -545,13 +545,3 @@ fn display_bounds_and_dpi() {
     );
     assert_eq!(fit_dock((0, 0, 480, 240), (590, 258), (100, 200)), (0, 0));
 }
-
-#[tauri::command]
-pub fn voice_downloads() -> Reply<()> {
-    let windows = std::env::var_os("SystemRoot").ok_or(AUDIO)?;
-    std::process::Command::new(std::path::PathBuf::from(windows).join("explorer.exe"))
-        .arg(concat!("https://github.com/ForgeLLC/talon/releases/tag/v", env!("CARGO_PKG_VERSION")))
-        .spawn()
-        .map(|_| ())
-        .map_err(|_| "GitHub açılamadı.")
-}

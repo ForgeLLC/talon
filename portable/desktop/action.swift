@@ -1,0 +1,35 @@
+import AppKit
+import CoreGraphics
+
+guard CommandLine.arguments.count == 2, AXIsProcessTrusted(),
+      let app = NSWorkspace.shared.frontmostApplication,
+      let point = CGEvent(source: nil)?.location else { exit(1) }
+let action = CommandLine.arguments[1]
+let data = FileHandle.standardInput.readDataToEndOfFile()
+guard let text = String(data: data, encoding: .utf8), text.utf16.count <= 128 else { exit(1) }
+Thread.sleep(forTimeInterval: 0.18)
+guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
+      CGEvent(source: nil)?.location == point,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) >= 0.16,
+      NSEvent.pressedMouseButtons == 0,
+      NSEvent.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty else { exit(1) }
+switch action {
+case "click":
+    guard let down = CGEvent(mouseEventSource:nil,mouseType:.leftMouseDown,mouseCursorPosition:point,mouseButton:.left),
+          let up = CGEvent(mouseEventSource:nil,mouseType:.leftMouseUp,mouseCursorPosition:point,mouseButton:.left) else { exit(1) }
+    down.post(tap:.cghidEventTap)
+    up.post(tap:.cghidEventTap)
+case "up","down":
+    guard let scroll = CGEvent(scrollWheelEvent2Source:nil,units:.line,wheelCount:1,wheel1:action == "up" ? 3 : -3,wheel2:0,wheel3:0) else { exit(1) }
+    scroll.post(tap:.cghidEventTap)
+case "type":
+    let chars = Array(text.utf16)
+    guard !chars.isEmpty, let down = CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:true),
+          let up = CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:false) else { exit(1) }
+    down.keyboardSetUnicodeString(stringLength:chars.count,unicodeString:chars)
+    up.keyboardSetUnicodeString(stringLength:chars.count,unicodeString:chars)
+    down.postToPid(app.processIdentifier)
+    up.postToPid(app.processIdentifier)
+default: exit(1)
+}

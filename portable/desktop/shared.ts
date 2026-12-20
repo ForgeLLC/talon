@@ -10,7 +10,35 @@ export const ipc = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("resize"), expanded: z.boolean() }),
   z.strictObject({ type: z.literal("quit") }),
   z.strictObject({ type: z.literal("stop") }),
-  z.strictObject({ type: z.literal("ocr") }),
+  z.strictObject({
+    type: z.literal("ocr"),
+    display: z.number().int().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("desktop"),
+    action: z.enum(["type", "click", "up", "down"]),
+    text: z
+      .string()
+      .max(128)
+      .regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u),
+  }),
+  z.strictObject({ type: z.literal("screens") }),
+  z.strictObject({
+    type: z.literal("export"),
+    text: z.string().min(1).max(32000),
+  }),
+  z.strictObject({
+    type: z.literal("browser"),
+    action: z.enum(["open", "back", "forward", "read", "find", "close"]),
+    text: z.string().max(2048),
+  }),
+  z.strictObject({ type: z.literal("history"), clear: z.boolean() }),
+  z.strictObject({ type: z.literal("pause"), paused: z.boolean() }),
+  z.strictObject({
+    type: z.literal("mark"),
+    display: z.number().int().optional(),
+    text: z.string().max(120),
+  }),
   z.strictObject({ type: z.literal("install") }),
   z.strictObject({
     type: z.literal("audio"),

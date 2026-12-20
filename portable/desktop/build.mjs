@@ -32,6 +32,7 @@ await build({
 });
 for (const f of ["index.html", "preload.cjs"])
   copyFileSync(src + f, join(dir, f));
+copyFileSync("public/listen.js", join(dir, "listen.js"));
 copyFileSync("assets/mark-white.svg", join(dir, "mark.svg"));
 writeFileSync(
   join(dir, "package.json"),
@@ -44,7 +45,14 @@ writeFileSync(
 );
 if (process.argv.includes("--test")) {
   mkdirSync("dist/portable", { recursive: true });
-  for (const f of ["index.html", "mark.svg", "ui.js", "ui.css", "main.cjs"])
+  for (const f of [
+    "index.html",
+    "listen.js",
+    "mark.svg",
+    "ui.js",
+    "ui.css",
+    "main.cjs",
+  ])
     copyFileSync(join(dir, f), join("dist/portable", f));
 } else {
   const mac = process.platform === "darwin";
@@ -56,7 +64,8 @@ if (process.argv.includes("--test")) {
     resolve("runtime/LICENSE-Whisper"),
     resolve("runtime/LICENSE-whisper.cpp"),
   ];
-  if (mac) resources.push(join(tools, "talon-ocr"));
+  if (mac)
+    resources.push(join(tools, "talon-ocr"), join(tools, "talon-action"));
   const [out] = await packager({
     dir,
     name: "Talon",

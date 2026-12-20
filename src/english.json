@@ -1010,5 +1010,18 @@
   "Hedef önizlemesinden sonra desteklenen denetimi ayrıca onayla etkinleştirebilirsin.": "Preview the target and approve the control before activation.",
   "GitHub açılamadı.": "Could not open GitHub.",
   "GitHub’dan Whisper indir": "Download Whisper from GitHub",
-  "CPU Base veya NVIDIA Turbo ZIP dosyasını Talon.exe ile aynı klasöre çıkar. engine klasörlerini birleştir. Bulut hizmetleri için bu paketler gerekmez.": "Extract the CPU Base or NVIDIA Turbo ZIP beside Talon.exe and merge the engine folders. Cloud providers do not require these packs."
+  "CPU Base veya NVIDIA Turbo ZIP dosyasını Talon.exe ile aynı klasöre çıkar. engine klasörlerini birleştir. Bulut hizmetleri için bu paketler gerekmez.": "Extract the CPU Base or NVIDIA Turbo ZIP beside Talon.exe and merge the engine folders. Cloud providers do not require these packs.",
+  "Yerel ses tanıma · GitHub’dan indir ve kur": "Offline speech · Download and install from GitHub",
+  "Kur": "Install",
+  "Kurulu": "Installed",
+  "Doğrulanıyor…": "Verifying…",
+  "NVIDIA için uyumlu ekran kartı gerekir. CPU paketi yedek olarak da çalışır.": "NVIDIA requires a compatible GPU. The CPU pack also works as a fallback.",
+  "Whisper kuruldu. Mikrofonu kullanabilirsin.": "Whisper installed. Your microphone is ready.",
+  "İndirme motoru kullanılamıyor.": "Download service unavailable.",
+  "Kurulum iptal edildi.": "Installation cancelled.",
+  "Talon klasörüne yazılamıyor. Yazılabilir bir konum kullan.": "Move Talon to a writable folder.",
+  "Yeterli disk alanı yok.": "Insufficient disk space.",
+  "Whisper indirilemedi veya doğrulanamadı. Tekrar dene.": "Download or verification failed. Try again.",
+  "Ses klasörü eksik veya kullanımda. Mevcut dosyalar korundu.": "Incomplete or locked speech folder. Existing files were preserved.",
+  "Çevrimdışı kilit açık.": "Offline lock is enabled."
 }

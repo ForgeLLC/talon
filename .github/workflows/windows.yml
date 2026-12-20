@@ -132,11 +132,11 @@ jobs:
           - **macOS** — choose macos-arm64 for Apple silicon or macos-x64 for Intel. Unzip Talon.app.
           - **Linux x64** — extract linux-x64.tar.gz and run ./Talon in the extracted directory.
 
-          Linux and macOS include the portable bar, local commands, optional speech, OCR and model requests. Windows-only automation is not included. Builds are not notarized or signed with a publisher certificate.
+          Linux and macOS include the portable bar, local commands, optional speech, OCR and model requests. Tools includes local command history, continuous dictation, text export and an isolated browser. Assisted click, scroll and typing require macOS Accessibility or Linux X11 with xdotool. Windows-only automation is not included. Builds are not notarized or signed with a publisher certificate.
 
           ## Optional offline speech
 
-          - **Windows** — choose whisper-cpu-base or whisper-nvidia-turbo. Extract its engine folder beside Talon.exe and merge folders. Keep the original engine files.
+          - **Windows** — Settings → Microphone → Install CPU Base or NVIDIA Turbo. Use a writable Talon folder. Both packs can coexist.
           - **macOS and Linux** — click Whisper Base in Talon to download and verify ggml-base.bin. No additional model is needed for typed commands.
           - **Linux OCR** — install tesseract-ocr and the desired English and Turkish language packs.
           NOTES

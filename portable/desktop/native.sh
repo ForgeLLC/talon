@@ -10,6 +10,7 @@ cmake -S "$src" -B "$stage/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS
 cmake --build "$stage/build" --target whisper-cli --parallel 3
 cp "$stage/build/bin/whisper-cli" dist/native/
 if [[ "$(uname)" == Darwin ]]; then
+  swiftc -O portable/desktop/action.swift -o dist/native/talon-action
   swiftc -O portable/desktop/ocr.swift -o dist/native/talon-ocr
 fi
 if [[ "${CI:-}" == true ]]; then

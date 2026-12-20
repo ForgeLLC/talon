@@ -30,6 +30,7 @@ const index = join(__dirname, "index.html"),
 const smoke = process.argv.includes("--talon-smoke");
 const expected =
   "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe";
+let paused = false;
 let win,
   active,
   language = "en",
@@ -93,7 +94,7 @@ async function install(signal) {
     "/ggml-base.bin";
   const response = await fetch(link, { signal });
   if (!response.ok || !response.body) fail("download");
-  const temp = model + ".part";
+  const temp = model + process.pid + ".part";
   const hash = createHash("sha256");
   let bytes = 0;
   try {
@@ -129,45 +130,73 @@ async function local(req, signal) {
     doc = await approvedDocument(pick.filePaths[0]);
   }
   signal.throwIfAborted();
-  const jobs = session(new Set(steps.map((s) => s.action)), doc);
-  const cancel = () => jobs.close();
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    const task = await jobs.call("talon_run_task", { steps });
-    const result = await jobs.wait(task.id);
-    if (result.status !== "completed")
-      return (
-        choose("Durdu · Tamamlanan adım ", "Stopped · Completed steps ") +
-        result.at +
-        "/" +
-        result.total
-      );
-    return result.results
-      .map((r) =>
-        r.platform
-          ? r.platform +
-            " · " +
-            r.processors +
-            " CPU · " +
-            r.freeMiB +
-            choose(" MiB boş RAM", " MiB free RAM")
-          : r.sha256
-            ? r.lines +
-              choose(" satır · ", " lines · ") +
-              r.bytes +
-              " B · SHA-256 " +
-              r.sha256
-            : r.waited
-              ? r.waited + " ms"
-              : choose("Açma isteği iletildi.", "Launch requested."),
-      )
-      .join("\n");
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    jobs.close();
+  const results = [];
+  for (const step of steps) {
+    signal.throwIfAborted();
+    while (paused) {
+      await delay(120, undefined, { signal });
+    }
+    const job = session(new Set([step.action]), doc);
+    const stop = () => job.close();
+    signal.addEventListener("abort", stop, { once: true });
+    try {
+      const task = await job.call("talon_run_task", { steps: [step] });
+      const result = await job.wait(task.id);
+      if (result.status !== "completed")
+        return (
+          choose("Durdu · Tamamlanan adım ", "Stopped · Completed steps ") +
+          results.length +
+          "/" +
+          steps.length
+        );
+      results.push(...result.results);
+    } finally {
+      signal.removeEventListener("abort", stop);
+      job.close();
+    }
   }
+  return results
+    .map((r) =>
+      r.platform
+        ? r.platform +
+          " · " +
+          r.processors +
+          " CPU · " +
+          r.freeMiB +
+          choose(" MiB boş RAM", " MiB free RAM")
+        : r.sha256
+          ? r.lines +
+            choose(" satır · ", " lines · ") +
+            r.bytes +
+            " B · SHA-256 " +
+            r.sha256
+          : r.waited
+            ? r.waited + " ms"
+            : choose("Açma isteği iletildi.", "Launch requested."),
+    )
+    .join("\n");
 }
+import { setTimeout as delay } from "node:timers/promises";
+import { perform } from "./action.mjs";
+import { tools } from "./tools.mjs";
 async function run(req, signal) {
+  if (req.type === "desktop")
+    return perform(req, { signal, win, choose, fail, confirm, native });
+  if (["export", "browser", "mark", "history"].includes(req.type))
+    return tools(req, { win, signal, home, choose, confirm, fail });
+  if (req.type === "local" && !req.preview) {
+    const value = await local(req, signal);
+    if (!smoke)
+      await tools(
+        {
+          type: "log",
+          text: req.text,
+          ok: !value.startsWith(choose("Durdu ·", "Stopped ·")),
+        },
+        { home },
+      ).catch(() => {});
+    return value;
+  }
   if (req.type === "install") return install(signal);
   if (req.type === "local") return local(req, signal);
   if (req.type === "audio") {
@@ -176,39 +205,66 @@ async function run(req, signal) {
     if (!(await hasModel())) fail("model");
     const text = await native(
       join(process.resourcesPath, "whisper-cli"),
-      ["-m", model, "-l", req.lang, "-nt", "-np", "-ng", "-of", "transcript", "-f", "-"],
+      [
+        "-m",
+        model,
+        "-l",
+        req.lang,
+        "-nt",
+        "-np",
+        "-ng",
+        "-of",
+        "transcript",
+        "-f",
+        "-",
+      ],
       wav,
       signal,
     ).catch(() => fail("audio"));
     return text || fail("audio");
   }
   if (req.type === "ocr") {
+    const display =
+      req.display === undefined
+        ? screen.getDisplayMatching(win.getBounds())
+        : screen.getAllDisplays().find((d) => d.id === req.display);
+    if (!display) fail("screen");
     await confirm(
       choose(
-        "Etkin ekrandan tek kareyi cihazda oku?",
-        "Read one frame of the current display on this device?",
-      ),
+        "Seçilen ekrandan tek kareyi cihazda oku?",
+        "Read one frame of the selected display on this device?",
+      ) +
+        "\n" +
+        (display.label || display.id),
     );
     signal.throwIfAborted();
-    const display = screen.getDisplayMatching(win.getBounds());
-    const sources = await desktopCapturer.getSources({
-      types: ["screen"],
-      thumbnailSize: { width: 2560, height: 1600 },
-    });
-    const src =
-      sources.find((s) => s.display_id === String(display.id)) ??
-      (sources.length === 1 ? sources[0] : null);
-    if (!src || src.thumbnail.isEmpty()) fail("screen");
-    const mac = process.platform === "darwin";
-    const text = await native(
-      mac ? join(process.resourcesPath, "talon-ocr") : "/usr/bin/tesseract",
-      mac
-        ? []
-        : ["stdin", "stdout", "-l", language === "tr" ? "tur+eng" : "eng"],
-      src.thumbnail.toPNG(),
-      signal,
-    ).catch(() => fail("ocr"));
-    return text.slice(0, 16000) || fail("screen");
+    win.hide();
+    try {
+      await delay(220, undefined, { signal });
+      const sources = await desktopCapturer.getSources({
+        types: ["screen"],
+        thumbnailSize: { width: 2560, height: 1600 },
+      });
+      const src =
+        sources.find((s) => s.display_id === String(display.id)) ??
+        (sources.length === 1 && screen.getAllDisplays().length === 1
+          ? sources[0]
+          : null);
+      if (!src || src.thumbnail.isEmpty()) fail("screen");
+      const mac = process.platform === "darwin";
+      win.showInactive();
+      const text = await native(
+        mac ? join(process.resourcesPath, "talon-ocr") : "/usr/bin/tesseract",
+        mac
+          ? []
+          : ["stdin", "stdout", "-l", language === "tr" ? "tur+eng" : "eng"],
+        src.thumbnail.toPNG(),
+        signal,
+      ).catch(() => fail("ocr"));
+      return text.slice(0, 16000) || fail("screen");
+    } finally {
+      if (!win.isDestroyed()) win.showInactive();
+    }
   }
   if (req.type === "chat") {
     const p = req.target;
@@ -342,9 +398,17 @@ app
           dark = req.dark;
         } else if (req.type === "quit") win.close();
         else if (req.type === "resize") resize(req.expanded);
+        else if (req.type === "screens")
+          value = JSON.stringify(
+            screen
+              .getAllDisplays()
+              .map((d) => ({ id: d.id, label: d.label || String(d.id) })),
+          );
+        else if (req.type === "pause") paused = req.paused;
         else if (req.type === "stop") active?.abort();
         else {
           if (active) fail("busy");
+          paused = false;
           controller = active = new AbortController();
           value = await run(
             req,
@@ -361,6 +425,14 @@ app
         if (controller && controller === active) active = undefined;
       }
     });
+    for (const event of [
+      "display-added",
+      "display-removed",
+      "display-metrics-changed",
+    ])
+      screen.on(event, () => {
+        if (!win.isDestroyed()) resize(win.getBounds().width > 242);
+      });
     await win.loadFile(index);
     if (smoke) setTimeout(() => app.exit(1), 20000);
     else win.showInactive();

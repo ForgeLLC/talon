@@ -89,7 +89,7 @@ export async function listen({
   }
   try {
     ctx = new AudioContext({ sampleRate: 16000 });
-    await ctx.audioWorklet.addModule("/listen.js");
+    await ctx.audioWorklet.addModule(new URL("listen.js", document.baseURI).href);
     await ctx.resume();
     audioGraph(ctx);
     node = new AudioWorkletNode(ctx, "speech-frames");

@@ -1,10 +1,83 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { ui } from "./locale";
 import { useEffect, useRef, useState } from "react";
 import type { Preferences } from "./preferences";
 import type { Voice } from "./voice";
 import "./voice.css";
 
+type Pack = "voice" | "gpu";
+function VoicePacks({ offline }: { offline: boolean }) {
+  const [installed, setInstalled] = useState<Record<Pack, boolean>>();
+  const [current, setCurrent] = useState<Pack>();
+  const [percent, setPercent] = useState(0);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    void invoke<Record<Pack, boolean>>("voice_status")
+      .then(setInstalled)
+      .catch(() => setMessage("İndirme motoru kullanılamıyor."));
+  }, []);
+  async function install(kind: Pack) {
+    const progress = new Channel<number>();
+    progress.onmessage = setPercent;
+    setCurrent(kind);
+    setPercent(0);
+    setMessage("");
+    try {
+      await invoke("install_voice", { kind, progress });
+      setInstalled((old) => old && { ...old, [kind]: true });
+      setMessage("Whisper kuruldu. Mikrofonu kullanabilirsin.");
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setCurrent(undefined);
+    }
+  }
+  return (
+    <div className="wide">
+      <p>{ui("Yerel ses tanıma · GitHub’dan indir ve kur")}</p>
+      {(["voice", "gpu"] as const).map((kind) => (
+        <button
+          type="button"
+          key={kind}
+          disabled={!installed || offline || !!current || installed[kind]}
+          onClick={() => void install(kind)}
+        >
+          {kind === "voice" ? "CPU Base · 135 MB" : "NVIDIA Turbo · 992 MB"} ·{" "}
+          {installed?.[kind]
+            ? ui("Kurulu")
+            : current === kind
+              ? percent === 100
+                ? ui("Doğrulanıyor…")
+                : percent + "%"
+              : ui("Kur")}
+        </button>
+      ))}
+      {current && (
+        <>
+          <progress aria-label="Whisper" max={100} value={percent} />
+          <button
+            type="button"
+            onClick={() =>
+              void invoke("pause_download").catch(() =>
+                setMessage("İndirme motoru kullanılamıyor."),
+              )
+            }
+          >
+            {ui("İptal")}
+          </button>
+        </>
+      )}
+      <p role="status">
+        {ui(
+          offline
+            ? "Çevrimdışı kilit açık."
+            : message ||
+                "NVIDIA için uyumlu ekran kartı gerekir. CPU paketi yedek olarak da çalışır.",
+        )}
+      </p>
+    </div>
+  );
+}
 interface Props {
   value: Preferences;
   onChange: (value: Preferences) => void;
@@ -87,23 +160,7 @@ export function VoiceSettings({ value, onChange }: Props) {
   }
   return (
     <fieldset className="voiceGrid" disabled={busy}>
-      <div className="wide">
-        <button
-          type="button"
-          onClick={() =>
-            void invoke("voice_downloads").catch(() =>
-              setStatus(ui("GitHub açılamadı.")),
-            )
-          }
-        >
-          {ui("GitHub’dan Whisper indir")}
-        </button>
-        <p>
-          {ui(
-            "CPU Base veya NVIDIA Turbo ZIP dosyasını Talon.exe ile aynı klasöre çıkar. engine klasörlerini birleştir. Bulut hizmetleri için bu paketler gerekmez.",
-          )}
-        </p>
-      </div>
+      <VoicePacks offline={value.offline} />
       <label>
         {ui("Mikrofon profili")}{" "}
         <select

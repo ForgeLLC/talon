@@ -34,7 +34,7 @@ Verify the matching SHA-256 file before opening. Windows builds have no publishe
 
 ### Optional offline speech
 
-**Windows** — Open Settings → Microphone → Download Whisper from GitHub. Download the matching version's **whisper-cpu-base.zip** for general use or **whisper-nvidia-turbo.zip** for a supported NVIDIA GPU. Extract the selected ZIP beside Talon.exe, merging the engine folders. Keep the original application files. Installing both enables CPU fallback. Cloud transcription does not require these packs.
+**Windows** — Open **Settings → Microphone**, then press **Install** on CPU Base (135 MB) or NVIDIA Turbo (992 MB). Talon streams the pinned [voice distribution](https://github.com/ForgeLLC/talon/releases/tag/v0.13.0) from GitHub, verifies SHA-256 and installs it into the writable application folder. Both packs can coexist for CPU fallback. Offline lock blocks downloads. Cloud speech needs neither pack.
 
 **Linux and macOS** — Expand the bar and press **Whisper Base**. Confirm the download from this repository. Talon verifies the model hash and stores it in the app's user data folder. For manual installation, put **ggml-base.bin** under `~/Library/Application Support/Talon/` on macOS or `$XDG_CONFIG_HOME/Talon/` (normally `~/.config/Talon/`) on Linux. The Windows voice ZIPs are not used here.
 
@@ -44,7 +44,11 @@ Click the logo to expand the bar. Try **System** or preview **System, wait 500 m
 
 On macOS, allow Microphone and Screen Recording when using those features. OCR uses Apple Vision. On Linux, use a graphical desktop with GTK and Chromium dependencies, a supported editor or calculator and a working screen capture backend. For OCR on Ubuntu run `sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-tur`. Desktop and sandbox policies may limit screen capture, positioning and always-on-top behavior. Keep the Chromium sandbox enabled.
 
-The portable edition does not include Windows UI Automation, the full settings studio, task history, continuous listening, or a browser agent. The following walkthrough and screenshots cover Windows.
+Open **Tools** to choose a monitor or microphone, enable continuous dictation with partial transcripts, highlight the center of the selected screen, save text, or review and clear the last 50 local commands. Pause takes effect before the next local step. Only recognized local commands are recorded. The isolated browser opens HTTPS pages, searches the page and reads text after approval. It does not access your existing browser profile.
+
+For click, scroll or single-line typing, select the action in Tools, confirm, switch to the target and press **Ctrl+Alt+Y** within 20 seconds. Release the keys and hold the pointer still. Requires Accessibility on macOS or X11 with xdotool on Linux. Wayland input automation is disabled. Check the target before pressing the shortcut. Typed text is limited to 128 UTF-16 units.
+
+The portable edition still lacks Windows UI Automation, the full settings studio, unattended multi-app control and the Chrome extension integration. The walkthrough below covers Windows.
 
 ## A task you can try
 

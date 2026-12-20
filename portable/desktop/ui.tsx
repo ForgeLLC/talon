@@ -13,6 +13,8 @@ import {
   Volume2,
   GripVertical,
 } from "lucide-react";
+import { listen } from "../../src/listen";
+import { voiceSchema } from "../../src/voice";
 import { record } from "../../src/audio";
 import { presets } from "../../src/profile";
 import type { Settings, Request, Result } from "./shared";
@@ -39,7 +41,114 @@ function Dock() {
     seq = useRef(0);
   const tr = prefs?.language === "tr",
     t = (a: string, b: string) => (tr ? a : b);
+
+  const [display, setDisplay] = useState<number>(),
+    [screens, setScreens] = useState<{ id: number; label: string }[]>([]),
+    [devices, setDevices] = useState<MediaDeviceInfo[]>([]),
+    [device, setDevice] = useState(""),
+    [continuous, setContinuous] = useState(false),
+    [partial, setPartial] = useState(""),
+    [localActive, setLocal] = useState(false),
+    [paused, setPaused] = useState(false),
+    [speaking, setSpeaking] = useState(false);
+  async function refresh() {
+    const result = await call({ type: "screens" });
+    if (result.ok && typeof result.value === "string" && result.value)
+      setScreens(JSON.parse(result.value));
+    try {
+      setDevices(
+        (await navigator.mediaDevices.enumerateDevices()).filter(
+          (d) => d.kind === "audioinput" && d.deviceId,
+        ),
+      );
+    } catch {
+      show(t("Mikrofon bulunamadı.", "Microphone unavailable."));
+    }
+  }
+  async function dictate(id: number, fail: () => void) {
+    let pending: string[] = [],
+      working = false,
+      preview = "",
+      revision = 0;
+    const processAudio = async () => {
+      if (working) return;
+      working = true;
+      try {
+        while (id === seq.current && (pending.length || preview)) {
+          const final = pending.length > 0,
+            version = revision;
+          const wav = pending.shift() ?? preview;
+          preview = "";
+          const r = await call({ type: "audio", wav, lang: tr ? "tr" : "en" });
+          if (id !== seq.current) return;
+          if (r.ok && typeof r.value === "string") {
+            const phrase = r.value;
+            if (final) {
+              write((old) => (old + " " + phrase).trim());
+              setPartial("");
+            } else if (revision === version) setPartial(phrase);
+          } else if (final) show(errors.audio);
+        }
+      } catch {
+        if (id === seq.current) show(errors.audio);
+      } finally {
+        working = false;
+      }
+    };
+    const end = await listen({
+      options: voiceSchema.parse({ desk: { device } }),
+      meter: () => {},
+      audioGraph: () => {},
+      echo: () => false,
+      playing: () => speechSynthesis.speaking,
+      interrupt: () => {
+        speechSynthesis.cancel();
+        setSpeaking(false);
+      },
+      lost: fail,
+      dropped: () => show(t("Ses kesildi.", "Audio interrupted.")),
+      preview: (audio) => {
+        preview = audio;
+        if (!audio) {
+          revision++;
+          setPartial("");
+        } else void processAudio();
+      },
+      segment: (wav) => {
+        revision++;
+        preview = "";
+        if (pending.length >= 5) {
+          show(
+            t(
+              "Ses kuyruğu doldu. Son bölüm atlandı.",
+              "Audio queue full. Last segment skipped.",
+            ),
+          );
+          return;
+        }
+        pending.push(wav);
+        void processAudio();
+      },
+    });
+    return () => {
+      pending = [];
+      preview = "";
+      end();
+    };
+  }
   const errors: Record<string, string> = {
+    desktop: t(
+      "Erişilebilirlik izni, X11/xdotool veya kısayol kullanılamıyor.",
+      "Check Accessibility permission, X11/xdotool and shortcut availability.",
+    ),
+    file: t(
+      "Yeni bir dosya adı seç ve klasör iznini kontrol et.",
+      "Choose a new file name and check write access.",
+    ),
+    browser: t(
+      "Önce bir HTTPS sayfası aç veya gezinmeyi kontrol et.",
+      "Open an HTTPS page first or check navigation.",
+    ),
     cancelled: t("Durduruldu.", "Stopped."),
     commands: t(
       "Komut tanınmadı. Aşağıdaki örnekleri dene.",
@@ -122,6 +231,10 @@ function Dock() {
     ++seq.current;
     stopMic.current();
     speechSynthesis.cancel();
+    setSpeaking(false);
+    setLocal(false);
+    setPaused(false);
+    setPartial("");
     listening(false);
     void call({ type: "stop" });
     work(false);
@@ -131,6 +244,9 @@ function Dock() {
     const id = ++seq.current;
     work(true);
     show("");
+    setLocal(request.type === "local" && !request.preview);
+    setPaused(false);
+    setSpeaking(false);
     speechSynthesis.cancel();
     try {
       const r = await call(request);
@@ -160,10 +276,18 @@ function Dock() {
     } catch {
       if (seq.current === id) show(t("Bağlantı kesildi.", "Connection lost."));
     } finally {
-      if (seq.current === id) work(false);
+      if (seq.current === id) {
+        work(false);
+        setLocal(false);
+      }
     }
   }
   async function voice() {
+    if (mic && continuous) {
+      stop();
+      show(t("Dikte durdu.", "Dictation stopped."));
+      return;
+    }
     if (mic) {
       stopMic.current();
       return;
@@ -183,11 +307,18 @@ function Dock() {
       }
     };
     try {
-      const end = await record((wav) => {
-        if (id !== seq.current) return;
-        listening(false);
-        void run({ type: "audio", wav, lang: tr ? "tr" : "en" });
-      }, fail);
+      const end = continuous
+        ? await dictate(id, fail)
+        : await record(
+            (wav) => {
+              if (id !== seq.current) return;
+              listening(false);
+              void run({ type: "audio", wav, lang: tr ? "tr" : "en" });
+            },
+            fail,
+            undefined,
+            device,
+          );
       if (id !== seq.current) {
         end();
         return;
@@ -224,13 +355,19 @@ function Dock() {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(output);
     u.voice = v;
+    u.onend = u.onerror = () => setSpeaking(false);
+    setSpeaking(true);
     speechSynthesis.speak(u);
   }
-  const state = mic
-    ? t("Dinliyor", "Listening")
-    : busy
-      ? t("İşleniyor", "Working")
-      : t("Hazır", "Ready");
+  const state = speaking
+    ? t("Konuşuyor", "Speaking")
+    : paused
+      ? t("Bekliyor", "Paused")
+      : mic
+        ? t("Dinliyor", "Listening")
+        : busy
+          ? t("İşleniyor", "Working")
+          : t("Hazır", "Ready");
   return (
     <main
       onKeyDown={(e) => {
@@ -304,10 +441,165 @@ function Dock() {
               {t("Modele sor", "Ask a model")}
             </button>
             <aside />
-            <button disabled={busy} onClick={() => run({ type: "ocr" })}>
+            <button
+              disabled={busy}
+              onClick={() => run({ type: "ocr", display })}
+            >
               <ScanText /> {t("Yerel OCR", "Local OCR")}
             </button>
           </nav>
+          <details
+            onToggle={(e) => {
+              if (e.currentTarget.open) void refresh();
+            }}
+          >
+            <summary>
+              {t(
+                "Araçlar · Ekran, ses, tarayıcı ve geçmiş",
+                "Tools · Displays, voice, browser and history",
+              )}
+            </summary>
+            <nav>
+              <select
+                disabled={busy}
+                aria-label={t("Ekran", "Display")}
+                value={display ?? ""}
+                onChange={(e) =>
+                  setDisplay(
+                    e.target.value ? Number(e.target.value) : undefined,
+                  )
+                }
+              >
+                <option value="">{t("Çubuğun ekranı", "Bar display")}</option>
+                {screens.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  run({ type: "mark", display, text: text.slice(0, 120) })
+                }
+              >
+                {t("Merkezi işaretle", "Mark center")}
+              </button>
+              <button disabled={busy} onClick={refresh}>
+                {t("Yenile", "Refresh")}
+              </button>
+              <select
+                disabled={busy}
+                value={device}
+                aria-label={t("Mikrofon", "Microphone")}
+                onChange={(e) => setDevice(e.target.value)}
+              >
+                <option value="">
+                  {t("Varsayılan mikrofon", "Default microphone")}
+                </option>
+                {devices.map((d, i) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || "Mic " + (i + 1)}
+                  </option>
+                ))}
+              </select>
+              <label>
+                <input
+                  disabled={busy}
+                  type="checkbox"
+                  checked={continuous}
+                  onChange={(e) => setContinuous(e.target.checked)}
+                />
+                {t("Sürekli dikte", "Continuous dictation")}
+              </label>
+            </nav>
+            <small>
+              {t(
+                "Aşağıya HTTPS adresi veya aranacak sözcüğü yaz.",
+                "Enter an HTTPS URL or search term below.",
+              )}
+            </small>
+            <nav>
+              {(
+                ["open", "back", "forward", "find", "read", "close"] as const
+              ).map((action, i) => (
+                <button
+                  key={action}
+                  disabled={busy}
+                  onClick={() => run({ type: "browser", action, text })}
+                >
+                  {
+                    (tr
+                      ? [
+                          "Siteyi aç",
+                          "Geri",
+                          "İleri",
+                          "Bul",
+                          "Sayfayı oku",
+                          "Siteyi kapat",
+                        ]
+                      : [
+                          "Open site",
+                          "Back",
+                          "Forward",
+                          "Find",
+                          "Read page",
+                          "Close site",
+                        ])[i]
+                  }
+                </button>
+              ))}
+            </nav>
+            <nav>
+              <button
+                disabled={busy}
+                onClick={() => run({ type: "history", clear: false })}
+              >
+                {t("Son 50 yerel komut", "Last 50 local commands")}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => run({ type: "history", clear: true })}
+              >
+                {t("Geçmişi temizle", "Clear history")}
+              </button>
+              <button
+                disabled={busy || !(output || text)}
+                onClick={() => run({ type: "export", text: output || text })}
+              >
+                {output
+                  ? t("Sonucu kaydet", "Save output")
+                  : t("Taslağı kaydet", "Save draft")}
+              </button>
+            </nav>
+            <small>
+              {t(
+                "Hedefe geç ve Ctrl+Alt+Y ile onayla · 20 sn",
+                "Switch to the target and confirm with Ctrl+Alt+Y · 20s",
+              )}
+            </small>
+            <nav>
+              {(["click", "up", "down", "type"] as const).map((action, i) => (
+                <button
+                  key={action}
+                  disabled={busy || (action === "type" && !text)}
+                  onClick={() =>
+                    run({
+                      type: "desktop",
+                      action,
+                      text: action === "type" ? text : "",
+                    })
+                  }
+                >
+                  {
+                    (tr
+                      ? ["Tıkla", "Yukarı", "Aşağı", "Metni yaz"]
+                      : ["Click", "Scroll up", "Scroll down", "Type text"])[i]
+                  }
+                </button>
+              ))}
+            </nav>
+          </details>
           {chat ? (
             <fieldset disabled={busy}>
               <select
@@ -423,9 +715,21 @@ function Dock() {
               <ArrowUp />
             </button>
           </nav>
+          {localActive && (
+            <button
+              onClick={async () => {
+                if ((await call({ type: "pause", paused: !paused })).ok)
+                  setPaused(!paused);
+              }}
+            >
+              {paused
+                ? t("Devam", "Resume")
+                : t("Sonraki adımdan önce duraklat", "Pause before next step")}
+            </button>
+          )}
           <article aria-live="polite">
             {busy
-              ? state
+              ? partial || output || state
               : output ||
                 t(
                   "Metin, CSV veya Markdown dosyası için Belge’yi seç. İçerik cihazında kalır.",
@@ -451,7 +755,10 @@ function Dock() {
             </button>
             <button
               title={t("Sesi durdur", "Stop speech")}
-              onClick={() => speechSynthesis.cancel()}
+              onClick={() => {
+                speechSynthesis.cancel();
+                setSpeaking(false);
+              }}
             >
               <Square />
             </button>

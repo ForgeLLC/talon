@@ -142,3 +142,20 @@ nav {
 .examples button {
   padding: 6px 10px;
 }
+summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+details nav {
+  margin-block: 10px;
+}
+details select {
+  max-width: 240px;
+}
+details button {
+  padding: 6px 10px;
+}
+details {
+  border-bottom: 1px solid var(--panel);
+  padding-bottom: 8px;
+}

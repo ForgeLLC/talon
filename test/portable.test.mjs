@@ -55,3 +55,20 @@ test("Portable IPC rejects extra data and insecure remote URLs", () => {
   );
   assert.ok(!ipc.safeParse({ type: "audio", lang: "en", wav: "!" }).success);
 });
+
+test("Portable desktop accepts only reviewed single-line actions", () => {
+  const type = { type: "desktop", action: "type", text: "Çağrı 42" };
+  assert.ok(ipc.safeParse(type).success);
+  for (const text of ["x\ny", "x\ty", "x".repeat(129)])
+    assert.equal(ipc.safeParse({ ...type, text }).success, false);
+  assert.equal(ipc.safeParse({ ...type, action: "shell" }).success, false);
+  assert.equal(
+    ipc.safeParse({ type: "browser", action: "execute", text: "x" }).success,
+    false,
+  );
+  assert.equal(
+    ipc.safeParse({ type: "export", text: "x", path: "x" }).success,
+    false,
+  );
+  assert.ok(ipc.safeParse({ type: "ocr", display: -1 }).success);
+});
