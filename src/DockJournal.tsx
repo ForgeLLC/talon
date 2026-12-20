@@ -80,7 +80,7 @@ export function JobJournal({ journal, draft, onDraft }: Props) {
             key={row.id}
             style={{ borderTop: "1px solid var(--line)", paddingBlock: 8 }}
           >
-            <strong>{labels[row.status]}</strong> ·{" "}
+            <strong>{ui(labels[row.status])}</strong> ·{" "}
             {new Date(row.at).toLocaleString("tr-TR", {
               dateStyle: "short",
               timeStyle: "short",

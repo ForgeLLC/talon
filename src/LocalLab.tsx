@@ -126,7 +126,7 @@ function Coach() {
       {lesson ? (
         <>
           <p>
-            {lesson[0]} · {lesson[2]}
+            {ui(lesson[0])} · {ui(lesson[2])}
           </p>
           <label>
             “{lesson[1]}
@@ -231,13 +231,13 @@ export function LocalLab({ brainTab, p, profiles, refresh, change }: Props) {
         >
           {modeSchema.options.map((key) => (
             <option value={key} key={key}>
-              {modeLabels[key]}
+              {ui(modeLabels[key])}
             </option>
           ))}
         </select>
       </label>
       <p>
-        {hints[p.operation]}{" "}
+        {ui(hints[p.operation])}{" "}
         {ui(
           "Kipi değiştirdikten sonra Kaydet’e bas. Tarayıcı uzantısı ve terminal araçlarının izinleri ayrıdır.",
         )}{" "}

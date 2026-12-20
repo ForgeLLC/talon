@@ -277,9 +277,9 @@ export function Providers({
               ).map(([role, title, hint]) => (
                 <label key={role}>
                   {ui(title)}
-                  <span>{hint}</span>
+                  <span>{ui(hint)}</span>
                   <select
-                    aria-label={title}
+                    aria-label={ui(title)}
                     disabled={pending}
                     value={role === "chat" ? selected : routes[role]}
                     onChange={(e) => {

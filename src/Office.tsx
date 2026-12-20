@@ -343,19 +343,19 @@ export default function Office() {
             }}
           >
             {groups.map((g, i) => (
-              <optgroup label={g} key={g}>
+              <optgroup label={ui(g)} key={g}>
                 {Object.entries(tools)
                   .slice(i * 10, i * 10 + 10)
                   .map(([id, [name]]) => (
                     <option value={id} key={id}>
-                      {name}
+                      {ui(name)}
                     </option>
                   ))}
               </optgroup>
             ))}
           </select>
         </label>
-        <p>{hint}</p>
+        <p>{ui(hint)}</p>
         {op !== 70 && (
           <label>
             {ui("Yerel kaynak yolu")}{" "}
@@ -412,7 +412,7 @@ export default function Office() {
             ? ui("İşleniyor…")
             : op === 70
               ? ui("Listele veya temizle")
-              : title}
+              : ui(title)}
         </button>
       </fieldset>
       <p>

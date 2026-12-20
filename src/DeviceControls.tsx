@@ -251,7 +251,7 @@ export function ToolControls({ p, change }: Props) {
               )
               .map(([key, name]) => (
                 <option key={key} value={key}>
-                  {name}
+                  {ui(name)}
                 </option>
               ))}
           </select>

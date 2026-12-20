@@ -249,7 +249,7 @@ export function Workflows({ prefs }: { prefs: Preferences }) {
           >
             {Object.entries(tools).map(([k, t]) => (
               <option key={k} value={k}>
-                {t}
+                {ui(t)}
               </option>
             ))}
           </select>
@@ -348,14 +348,14 @@ export function Workflows({ prefs }: { prefs: Preferences }) {
                 )
               }
             />
-            {tools[t]}
+            {ui(tools[t])}
           </label>
         ))}
       {!dirty &&
         (current ? (
           <>
             <strong>
-              {state.index + 1} / {steps.length} · {tools[current.tool]}
+              {state.index + 1} / {steps.length} · {ui(tools[current.tool])}
             </strong>
             {state.verify ? (
               <>

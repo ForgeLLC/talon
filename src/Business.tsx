@@ -87,7 +87,7 @@ export default function Business() {
         >
           {tasks.map((k, i) => (
             <option key={k} value={i}>
-              {k}
+              {ui(k)}
             </option>
           ))}
         </select>
