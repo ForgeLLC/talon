@@ -55,7 +55,7 @@ function useClock() {
   }, []);
   return now;
 }
-function Mail() {
+export function Mail() {
   const [invoice, invoiceRule] = useState("fatura, invoice"),
     [shipping, deliveryRule] = useState("teslimat, shipment, kargo");
   const request = useRef(0);
@@ -570,7 +570,7 @@ function Mail() {
     </div>
   );
 }
-function Schedule() {
+export function Schedule() {
   const [movable, allowMove] = useState(new Set<string>()),
     [proposal, showPlan] = useState<ReturnType<typeof proposeMoves>>([]);
   const [items, put] = useState<Entry[]>([]),

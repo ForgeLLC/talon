@@ -40,15 +40,25 @@ Verify the matching SHA-256 file before opening. Windows builds have no publishe
 
 ### Portable bar on Linux and macOS
 
-Click the logo to expand the bar. Try **System** or preview **System, wait 500 ms, Calculator**. Application launches require confirmation. Document inspection reads metadata and a checksum from a selected TXT, CSV or Markdown file. Dictation goes to a draft first. **Ask a model** supports the listed API profiles with session-only keys. Optionally save a default endpoint and model without credentials. Each request sends the reviewed message only.
+Click the logo to expand the bar. Try **System** or preview **System, wait 500 ms, Calculator**. Application launches require confirmation. Document inspection reads metadata and a checksum from a selected TXT, CSV or Markdown file. Dictation goes to a draft first. **Ask a model** supports the listed API profiles with session-only keys. Optionally save a default endpoint and model without credentials. Text requests send the reviewed message. A separate screen question can include one reviewed image.
 
 On macOS, allow Microphone and Screen Recording when using those features. OCR uses Apple Vision. On Linux, use a graphical desktop with GTK and Chromium dependencies, a supported editor or calculator and a working screen capture backend. For OCR on Ubuntu run `sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-tur`. Desktop and sandbox policies may limit screen capture, positioning and always-on-top behavior. Keep the Chromium sandbox enabled.
 
 Open **Tools** to choose a monitor or microphone, enable continuous dictation with partial transcripts, highlight the center of the selected screen, save text, or review and clear the last 50 local commands. Queue up to 20 local commands in Tools. Start a task explicitly, pause before its next step or resume from the saved checkpoint. An interrupted application launch blocks repeat execution until you check the result and remove the uncertain task. Only recognized local commands are recorded. The isolated browser opens HTTPS pages, searches the page and reads text after approval. It does not access your existing browser profile.
 
-For click, scroll or single-line typing, select the action in Tools, confirm, switch to the target and press **Ctrl+Alt+Y** within 20 seconds. Release the keys and hold the pointer still. Requires Accessibility on macOS or X11 with xdotool on Linux. Wayland input automation is disabled. Check the target before pressing the shortcut. Typed text is limited to 128 UTF-16 units.
+For click, scroll or single-line typing, select the action in Tools, confirm, switch to the target and press **Ctrl+Alt+Y** within 20 seconds. Release the keys and hold the pointer still. On macOS, enable Accessibility. On Linux X11, install xdotool. On Wayland, approve desktop control and global shortcuts through a compatible RemoteDesktop and GlobalShortcuts portal. Missing portal support blocks input. Check the target before pressing the shortcut. Typed text is limited to 128 UTF-16 units.
 
-The portable edition still lacks Windows UI Automation, the full settings studio, unattended multi-app control and the Chrome extension integration. The walkthrough below covers Windows.
+**Settings** (Ctrl/Cmd + comma) manages up to 24 profiles, appearance, microphone calibration, dictation rules, speech output and privacy. The offline lock disables external model requests, web tools and downloads. The shortcut Ctrl/Cmd + period stops an active request. On session lock, Talon ends active operations and discards the renderer session.
+
+**Workspace** brings together the following tools.
+
+- **Assistant** previews one display locally. Confirm the selected model and destination before sending the frame. Screenshots expire after one minute. A proposed local plan is parsed against the supported command list and requires approval.
+- **Desktop** inspects the focused window via macOS Accessibility or Linux AT-SPI (python3-pyatspi). Only unique, enabled zoom and sidebar buttons can be activated here. The app rechecks the window and control before activation.
+- **Chrome** opens the bundled extension folder. Load it from chrome://extensions in developer mode, select a link in the extension and compare the short-lived download code. Opening a file requires a separate decision.
+- **Documents** processes local files, spreadsheets, slides, PDFs and media. Click **Install document tools** to install packages from PyPI in a separate environment. Use Python 3.12 with venv. Document OCR needs Tesseract with language data. File handle inspection needs lsof. Intel Mac uses a regular grid reader for ruled PDF tables. Cloud placeholder flags and Word COM refresh are platform specific.
+- **Business**, **Mail** and **Calendar** use local files. EML drafts and ICS schedules do not imply server delivery or sync.
+
+Platform support is partial. The portable edition does not reproduce every Windows workflow, system control, automation action or speech provider. Native permissions, capture and shortcut behavior depend on the desktop session. The walkthrough below covers Windows.
 
 ## A task you can try
 

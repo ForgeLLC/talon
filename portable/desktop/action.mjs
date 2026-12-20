@@ -1,16 +1,70 @@
+import { spawn } from "node:child_process";
 import { globalShortcut, screen } from "electron";
 import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
+async function preparePortal(action, signal) {
+  const child = spawn(join(process.resourcesPath, "talon-action"), [action], {
+    signal,
+    timeout: 90000,
+    stdio: ["pipe", "pipe", "ignore"],
+    shell: false,
+  });
+  let closed = false;
+  let wake;
+  const ready = new Promise((resolve) => {
+    wake = resolve;
+  });
+  const done = new Promise((resolve) => {
+    child.on("error", () => {
+      closed = true;
+      wake(false);
+      resolve(false);
+    });
+    child.on("close", (code) => {
+      closed = true;
+      wake(false);
+      resolve(code === 0);
+    });
+    child.stdin.on("error", () => {
+      closed = true;
+      wake(false);
+      resolve(false);
+    });
+  });
+  child.stdout.setEncoding("utf8");
+  let line = "";
+  child.stdout.on("data", (data) => {
+    line += data;
+    if (line.includes("\n")) wake(line === "READY\n");
+  });
+  const abort = () => {
+    if (!closed) child.kill();
+  };
+  if (!(await ready)) {
+    abort();
+    throw Error("desktop");
+  }
+  return {
+    abort,
+    async apply(text) {
+      signal.throwIfAborted();
+      if (closed) throw Error("desktop");
+      child.stdin.end("GO " + text + "\n");
+      if (!(await done)) throw Error("desktop");
+    },
+  };
+}
 export async function perform(
   req,
   { signal, win, choose, fail, confirm, native },
 ) {
   const mac = process.platform === "darwin";
-  if (
+  const wayland =
     !mac &&
-    (!process.env.DISPLAY || process.env.XDG_SESSION_TYPE === "wayland")
-  )
-    fail("desktop");
+    Boolean(
+      process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === "wayland",
+    );
+  if (!mac && !wayland && !process.env.DISPLAY) fail("desktop");
   const shortcut = "Control+Alt+Y";
   const label = {
     type: choose("Yaz", "Type") + " · " + req.text,
@@ -22,6 +76,12 @@ export async function perform(
   await confirm(
     label +
       "\n" +
+      (wayland
+        ? choose(
+            "Önce sistemde giriş iznini onayla. Portal farklı bir kısayol atarsa onu kullan. ",
+            "Approve input access first. Use the shortcut assigned by the portal if different. ",
+          )
+        : "") +
       choose(
         "Hedef uygulamaya geç. İşaretçiyi konumlandır ve 20 saniye içinde Ctrl+Alt+Y ile bir kez uygula.",
         "Switch to the target app. Position the pointer and press Ctrl+Alt+Y within 20 seconds to apply once.",
@@ -30,15 +90,20 @@ export async function perform(
   signal.throwIfAborted();
   const xdo = (...args) =>
     native("/usr/bin/xdotool", args, Buffer.alloc(0), signal);
-  const linuxState = async () =>
-    await xdo(
-      "getactivewindow",
-      "getwindowfocus",
-      "getmouselocation",
-      "--shell",
-    );
-  let armed = false;
+  const linuxState = async () => {
+    const state = await Promise.all([
+      xdo("getactivewindow"),
+      xdo("getwindowfocus"),
+      xdo("getmouselocation", "--shell"),
+    ]);
+    if (!state.every(Boolean)) fail("desktop");
+    return state.join("\n");
+  };
+  let armed = false,
+    portal;
   try {
+    if (wayland) portal = await preparePortal(req.action, signal);
+    signal.throwIfAborted();
     const point = await new Promise((resolve, reject) => {
       const stop = () => {
         clearTimeout(timer);
@@ -50,21 +115,29 @@ export async function perform(
       };
       const timer = setTimeout(cancel, 20000);
       signal.addEventListener("abort", cancel, { once: true });
-      armed = globalShortcut.register(shortcut, () => {
-        stop();
-        resolve(screen.getCursorScreenPoint());
-      });
+      try {
+        armed = globalShortcut.register(shortcut, () => {
+          stop();
+          resolve(wayland ? null : screen.getCursorScreenPoint());
+        });
+      } catch {
+        armed = false;
+      }
       if (!armed) {
         stop();
         reject(Error("desktop"));
       }
     });
-    const state = mac ? "" : await linuxState();
+    const state = mac || wayland ? "" : await linuxState();
     await delay(420, undefined, { signal });
-    const current = screen.getCursorScreenPoint();
-    if (win.isFocused() || current.x !== point.x || current.y !== point.y)
+    const current = wayland ? null : screen.getCursorScreenPoint();
+    if (
+      win.isFocused() ||
+      (!wayland && (current.x !== point.x || current.y !== point.y))
+    )
       fail("cancelled");
-    if (mac)
+    if (portal) await portal.apply(req.text);
+    else if (mac)
       await native(
         join(process.resourcesPath, "talon-action"),
         [req.action],
@@ -87,8 +160,9 @@ export async function perform(
       "Input sent. Check the result.",
     );
   } catch (e) {
-    fail(e.message === "cancelled" ? "cancelled" : "desktop");
+    fail(signal.aborted || e.message === "cancelled" ? "cancelled" : "desktop");
   } finally {
+    portal?.abort();
     if (armed) globalShortcut.unregister(shortcut);
   }
 }

@@ -25,6 +25,19 @@ await build({
 });
 await build({
   ...options,
+  plugins: [
+    {
+      name: "portable-commands",
+      setup(builder) {
+        builder.onResolve({ filter: /^\.\/copyLink$/ }, () => ({
+          path: resolve("portable/desktop/invoke.ts"),
+        }));
+        builder.onResolve({ filter: /^@tauri-apps\/api\/core$/ }, () => ({
+          path: resolve("portable/desktop/invoke.ts"),
+        }));
+      },
+    },
+  ],
   platform: "browser",
   entryPoints: [src + "ui.tsx"],
   jsx: "automatic",
@@ -60,12 +73,18 @@ if (process.argv.includes("--test")) {
     throw Error("Build on the target system.");
   const tools = resolve("dist/native");
   const resources = [
+    resolve("extension"),
+    resolve("runtime/office.py"),
+    resolve("portable/desktop/office_cli.py"),
+    resolve("portable/desktop/requirements.txt"),
+    join(tools, "talon-action"),
     join(tools, "whisper-cli"),
     resolve("runtime/LICENSE-Whisper"),
     resolve("runtime/LICENSE-whisper.cpp"),
   ];
   if (mac)
-    resources.push(join(tools, "talon-ocr"), join(tools, "talon-action"));
+    resources.push(join(tools, "talon-ocr"), join(tools, "talon-access"));
+  else resources.push(resolve("portable/desktop/access.py"));
   const [out] = await packager({
     dir,
     name: "Talon",

@@ -134,6 +134,7 @@ export async function cancelDocument() {
 export async function runDocument(
   title: string,
   request: { op: number; path: string; arg: string; other: string },
+  platform: "windows" | "portable" = "windows",
 ) {
   if (task) throw "Devam eden belge işlemini bekle.";
   const key = crypto.randomUUID();
@@ -148,7 +149,7 @@ export async function runDocument(
     notify({ key, title, reason, stopping: false, cancelable: true });
   status("Kaynaklar denetleniyor");
   try {
-    await checkHeat(controller.signal, status);
+    if (platform === "windows") await checkHeat(controller.signal, status);
     if (controller.signal.aborted) throw interrupted;
     waiting = undefined;
     notify({

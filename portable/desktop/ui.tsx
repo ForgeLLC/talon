@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   X,
+  Settings2,
+  ShieldCheck,
   ChevronUp,
   Mic,
   Square,
@@ -14,7 +16,14 @@ import {
   GripVertical,
 } from "lucide-react";
 import { listen } from "../../src/listen";
-import { voiceSchema } from "../../src/voice";
+import { ExtraTools } from "./ExtraTools";
+import { StudioPanel } from "./StudioPanel";
+import { defaults, type Studio } from "./studio";
+import {
+  dictate as appendPhrase,
+  pronunciation,
+  rewrite,
+} from "../../src/voice";
 import { record } from "../../src/audio";
 import { presets } from "../../src/profile";
 import type { Settings, Request, Result } from "./shared";
@@ -32,6 +41,38 @@ interface QueuedTask {
   uncertain: boolean;
 }
 function Dock() {
+  const [studio, setStudio] = useState<Studio>(defaults),
+    [panel, setPanel] = useState(false);
+  const settingsTrigger = useRef<HTMLButtonElement>(null);
+  function closePanel() {
+    setPanel(false);
+    settingsTrigger.current?.focus();
+  }
+  function useProfile(target: (typeof presets)[number]) {
+    const i = presets.findIndex(
+      (p) => p.name === target.name && p.protocol === target.protocol,
+    );
+    if (i < 0) return;
+    secret("");
+    pick(i);
+    endpoint(target.url);
+    select(target.model);
+  }
+  function applyStudio(value: Studio) {
+    setStudio(value);
+    setDevice(value.voice[value.voice.profile].device);
+    setContinuous(value.continuous);
+    const selected = value.profiles.find((p) => p.label === value.preferred);
+    if (selected) useProfile(selected.target);
+  }
+  async function persist(value: Studio) {
+    const r = await call({ type: "studio", value });
+    if (r.ok) {
+      applyStudio(value);
+      return true;
+    }
+    return false;
+  }
   const [tasks, setTasks] = useState<QueuedTask[]>([]);
   async function reloadTasks() {
     const r = await call({ type: "queue", action: "list" });
@@ -63,6 +104,12 @@ function Dock() {
     [localActive, setLocal] = useState(false),
     [paused, setPaused] = useState(false),
     [speaking, setSpeaking] = useState(false);
+  const speechLang =
+    studio.recognition === "auto" ? (tr ? "tr" : "en") : studio.recognition;
+  const voiceOptions = {
+    ...studio.voice,
+    [studio.voice.profile]: { ...studio.voice[studio.voice.profile], device },
+  };
   async function refresh() {
     await reloadTasks();
     const result = await call({ type: "screens" });
@@ -94,12 +141,12 @@ function Dock() {
             version = revision;
           const wav = pending.shift() ?? preview;
           preview = "";
-          const r = await call({ type: "audio", wav, lang: tr ? "tr" : "en" });
+          const r = await call({ type: "audio", wav, lang: speechLang });
           if (id !== seq.current) return;
           if (r.ok && typeof r.value === "string") {
             const phrase = r.value;
             if (final) {
-              write((old) => (old + " " + phrase).trim());
+              write((old) => appendPhrase(old, phrase, voiceOptions));
               setPartial("");
             } else if (revision === version) setPartial(phrase);
           } else if (final) show(errors.audio);
@@ -115,7 +162,7 @@ function Dock() {
       }
     };
     const end = await listen({
-      options: voiceSchema.parse({ desk: { device } }),
+      options: voiceOptions,
       meter: () => {},
       audioGraph: () => {},
       echo: () => false,
@@ -166,14 +213,18 @@ function Dock() {
     };
   }
   const errors: Record<string, string> = {
+    offline: t(
+      "Çevrimdışı kilit açık. Ayarlar → Gizlilik.",
+      "Offline lock is on. Settings → Privacy.",
+    ),
     uncertain: t(
       "Son adım belirsiz. Sonucu kontrol et. Otomatik tekrar kapalı.",
       "Check the last step. Automatic replay is blocked.",
     ),
     full: t("Kuyruk dolu.", "Queue full."),
     desktop: t(
-      "Erişilebilirlik izni, X11/xdotool veya kısayol kullanılamıyor.",
-      "Check Accessibility permission, X11/xdotool and shortcut availability.",
+      "Erişilebilirlik izni, Wayland RemoteDesktop ve GlobalShortcuts portal izinleri, X11/xdotool veya kısayol kullanılamıyor.",
+      "Check Accessibility permission, Wayland RemoteDesktop and GlobalShortcuts permissions, X11/xdotool and shortcut availability.",
     ),
     file: t(
       "Yeni bir dosya adı seç ve klasör iznini kontrol et.",
@@ -231,6 +282,7 @@ function Dock() {
             select(target.model);
           }
         }
+        if (r.value.studio) applyStudio(r.value.studio);
         if (r.value.smoke) {
           const job = await call({
             type: "local",
@@ -290,7 +342,7 @@ function Dock() {
     listening(false);
     void call({ type: "stop" });
     work(false);
-    show(errors.cancelled);
+    if (busy) show(errors.cancelled);
   }
   async function run(request: Request) {
     const id = ++seq.current;
@@ -325,7 +377,7 @@ function Dock() {
         return;
       }
       if (request.type === "audio") {
-        write(r.value);
+        write(rewrite(r.value, voiceOptions));
         show(
           t(
             "Duyulan metni kontrol et ve gönder.",
@@ -374,7 +426,7 @@ function Dock() {
             (wav) => {
               if (id !== seq.current) return;
               listening(false);
-              void run({ type: "audio", wav, lang: tr ? "tr" : "en" });
+              void run({ type: "audio", wav, lang: speechLang });
             },
             fail,
             undefined,
@@ -406,7 +458,13 @@ function Dock() {
   function read() {
     const v = speechSynthesis
       .getVoices()
-      .find((v) => v.localService && v.lang.startsWith(tr ? "tr" : "en"));
+      .find(
+        (v) =>
+          v.localService &&
+          (studio.speechVoice
+            ? v.voiceURI === studio.speechVoice
+            : v.lang.startsWith(tr ? "tr" : "en")),
+      );
     if (!v) {
       show(
         t("Türkçe yerel ses bulunamadı.", "No local English voice installed."),
@@ -414,12 +472,68 @@ function Dock() {
       return;
     }
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(output);
+    const u = new SpeechSynthesisUtterance(
+      pronunciation(output, studio.voice.pronounce).spoken,
+    );
+    u.rate = studio.voice.pace;
     u.voice = v;
     u.onend = u.onerror = () => setSpeaking(false);
     setSpeaking(true);
     speechSynthesis.speak(u);
   }
+  const commandInput = useRef<HTMLTextAreaElement>(null);
+  const [focusInput, requestFocus] = useState(false);
+  useEffect(() => {
+    if (focusInput && expanded && !panel && commandInput.current) {
+      commandInput.current.focus();
+      requestFocus(false);
+    }
+  }, [focusInput, expanded, panel]);
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (
+        event.repeat ||
+        event.isComposing ||
+        event.altKey ||
+        (!event.ctrlKey && !event.metaKey)
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (key === ".") {
+        event.preventDefault();
+        stop();
+        if (panel) closePanel();
+        return;
+      }
+      if (busy || !prefs) return;
+      if (key === "," || key === "k") {
+        event.preventDefault();
+        if (!expanded) void resize(true);
+        if (key === ",") setPanel(!expanded || !panel);
+        else {
+          setPanel(false);
+          requestFocus(true);
+        }
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
+  useEffect(() => {
+    function clearSession() {
+      ++seq.current;
+      stopMic.current();
+      speechSynthesis.cancel();
+      secret("");
+      write("");
+      show("");
+      setPartial("");
+      setTasks([]);
+      void call({ type: "stop" }).catch(() => {});
+    }
+    window.addEventListener("pagehide", clearSession);
+    return () => window.removeEventListener("pagehide", clearSession);
+  }, []);
   const state = speaking
     ? t("Konuşuyor", "Speaking")
     : paused
@@ -431,9 +545,13 @@ function Dock() {
           : t("Hazır", "Ready");
   return (
     <main
+      data-reduced={studio.reduced}
+      data-large={studio.largeText}
+      data-expanded={expanded}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
-          if (busy) stop();
+          if (panel) closePanel();
+          else if (busy) stop();
           else void resize(false);
         }
       }}
@@ -453,6 +571,17 @@ function Dock() {
         {expanded && prefs && (
           <>
             <button
+              title={t("Ayarlar", "Settings")}
+              aria-keyshortcuts="Control+, Meta+,"
+              ref={settingsTrigger}
+              aria-pressed={panel}
+              disabled={busy}
+              onClick={() => setPanel(!panel)}
+            >
+              <Settings2 />
+              {studio.offline && <ShieldCheck />}
+            </button>
+            <button
               title="Türkçe / English"
               disabled={busy}
               onClick={() => save(tr ? "en" : "tr", prefs.dark)}
@@ -467,8 +596,12 @@ function Dock() {
             </button>
           </>
         )}
-        {busy && (
-          <button title={t("Durdur", "Stop")} onClick={stop}>
+        {(expanded || busy || speaking) && (
+          <button
+            aria-keyshortcuts="Control+. Meta+."
+            title={t("Durdur", "Stop")}
+            onClick={stop}
+          >
             <Square />
           </button>
         )}
@@ -484,7 +617,16 @@ function Dock() {
           <X />
         </button>
       </header>
-      {expanded && (
+      {expanded && panel && (
+        <StudioPanel
+          tr={tr}
+          initial={studio}
+          target={{ ...presets[preset], model, url }}
+          apply={persist}
+          close={closePanel}
+        />
+      )}
+      {expanded && !panel && (
         <section>
           <nav>
             <button
@@ -701,6 +843,36 @@ function Dock() {
               </nav>
             ))}
           </details>
+          <ExtraTools
+            text={text}
+            output={output}
+            show={show}
+            write={write}
+            busy={busy}
+            tr={tr}
+            target={{ ...presets[preset], model, url }}
+            apiKey={key}
+            display={display}
+            offline={studio.offline}
+          />
+          {chat && studio.profiles.length > 0 && (
+            <nav className="examples">
+              {studio.profiles.map((p) => (
+                <button
+                  key={p.label}
+                  disabled={busy}
+                  aria-pressed={
+                    p.target.model === model &&
+                    p.target.url === url &&
+                    p.target.name === presets[preset].name
+                  }
+                  onClick={() => useProfile(p.target)}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </nav>
+          )}
           {chat ? (
             <fieldset disabled={busy}>
               <select
@@ -788,6 +960,8 @@ function Dock() {
             </>
           )}
           <textarea
+            ref={commandInput}
+            aria-keyshortcuts="Control+k Meta+k"
             disabled={busy}
             aria-label={t("Komut", "Command")}
             placeholder={t("Talon’a yaz…", "Type a request…")}
@@ -814,7 +988,11 @@ function Dock() {
                   : t("Sesli giriş", "Voice input")}
               </button>
             ) : (
-              <button disabled={busy} onClick={() => run({ type: "install" })}>
+              <button
+                disabled={busy || studio.offline}
+                title={studio.offline ? errors.offline : undefined}
+                onClick={() => run({ type: "install" })}
+              >
                 <Download /> Whisper Base · 148 MB
               </button>
             )}

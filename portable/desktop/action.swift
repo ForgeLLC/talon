@@ -7,11 +7,28 @@ guard CommandLine.arguments.count == 2, AXIsProcessTrusted(),
 let action = CommandLine.arguments[1]
 let data = FileHandle.standardInput.readDataToEndOfFile()
 guard let text = String(data: data, encoding: .utf8), text.utf16.count <= 128 else { exit(1) }
+func attribute(_ element: AXUIElement, _ name: CFString) -> CFTypeRef? {
+    var result: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name, &result) == .success else { return nil }
+    return result
+}
+let target = AXUIElementCreateApplication(app.processIdentifier)
+AXUIElementSetMessagingTimeout(target, 0.3)
+let field = action == "type" ? attribute(target, kAXFocusedUIElementAttribute as CFString) : nil
 Thread.sleep(forTimeInterval: 0.18)
+if action == "type" {
+    guard let field = field, CFGetTypeID(field) == AXUIElementGetTypeID(),
+          let current = attribute(target, kAXFocusedUIElementAttribute as CFString),
+          CFEqual(field, current) else { exit(1) }
+    let focused = field as! AXUIElement
+    if attribute(focused, kAXSubroleAttribute as CFString) as? String == "AXSecureTextField" { exit(1) }
+}
 guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier,
       CGEvent(source: nil)?.location == point,
       CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) >= 0.16,
       CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .mouseMoved) >= 0.16,
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .scrollWheel) >= 0.16,
       NSEvent.pressedMouseButtons == 0,
       NSEvent.modifierFlags.intersection([.command,.option,.control,.shift]).isEmpty else { exit(1) }
 switch action {

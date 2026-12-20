@@ -11,7 +11,10 @@ cmake --build "$stage/build" --target whisper-cli --parallel 3
 cp "$stage/build/bin/whisper-cli" dist/native/
 if [[ "$(uname)" == Darwin ]]; then
   swiftc -O portable/desktop/action.swift -o dist/native/talon-action
+  swiftc -O portable/desktop/access.swift -o dist/native/talon-access
   swiftc -O portable/desktop/ocr.swift -o dist/native/talon-ocr
+else
+  cc -std=c11 -O2 -Wall -Wextra -Werror portable/desktop/action.c -o dist/native/talon-action $(pkg-config --cflags --libs gio-2.0)
 fi
 if [[ "${CI:-}" == true ]]; then
   curl -fsSL --retry 3 --max-time 360 https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin -o "$stage/voice.bin"

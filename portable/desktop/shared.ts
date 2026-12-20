@@ -1,6 +1,59 @@
+import { studioSchema, type Studio } from "./studio";
 import { z } from "zod";
 import { profile } from "../../src/profile";
 export const ipc = z.union([
+  z.strictObject({ type: z.literal("access"), action: z.literal("scan") }),
+  z.strictObject({
+    type: z.literal("access"),
+    action: z.literal("press"),
+    id: z.uuid(),
+  }),
+  z.strictObject({
+    type: z.literal("snapshot"),
+    display: z.number().int().optional(),
+  }),
+  z.strictObject({ type: z.literal("forgetFrame") }),
+  z.strictObject({
+    type: z.literal("vision"),
+    target: profile,
+    key: z.string().max(1200),
+    text: z.string().trim().min(1).max(6000),
+    frame: z.uuid(),
+  }),
+  z.strictObject({
+    type: z.literal("plan"),
+    target: profile,
+    key: z.string().max(1200),
+    text: z.string().trim().min(1).max(6000),
+  }),
+  z.strictObject({ type: z.literal("studio"), value: studioSchema }),
+  z.strictObject({
+    type: z.literal("chrome"),
+    action: z.enum(["folder", "transfer", "cancel"]),
+  }),
+  z.strictObject({
+    type: z.literal("office"),
+    request: z.strictObject({
+      op: z
+        .number()
+        .int()
+        .refine((n) => (n >= 61 && n <= 90) || (n >= 111 && n <= 120)),
+      path: z.string().max(1500),
+      other: z.string().max(1500),
+      arg: z.string().max(4000),
+      parallel: z.string().max(1500).optional(),
+      pages: z.number().int().min(1).max(5000).optional(),
+    }),
+  }),
+  z.strictObject({ type: z.literal("officeSetup") }),
+  z.strictObject({ type: z.literal("pick"), folder: z.boolean() }),
+  z.strictObject({
+    type: z.literal("mail"),
+    recipient: z.email().max(255),
+    body: z.string().max(8000),
+  }),
+  z.strictObject({ type: z.literal("copy"), text: z.string().max(8192) }),
+
   z.strictObject({ type: z.literal("settings") }),
   z.strictObject({ type: z.literal("profile"), target: profile.nullable() }),
   z.strictObject({
@@ -76,6 +129,7 @@ export interface Settings {
   installed: boolean;
   platform: string;
   smoke: boolean;
+  studio?: Studio;
   saved?: z.infer<typeof profile>;
 }
 export type Result =

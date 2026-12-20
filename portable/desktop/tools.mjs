@@ -4,6 +4,10 @@ import { randomUUID } from "node:crypto";
 import { writeFile, readFile, rename, rm } from "node:fs/promises";
 import { z } from "zod";
 let browser, overlay;
+export function closeTools() {
+  if (browser && !browser.isDestroyed()) browser.destroy();
+  if (overlay && !overlay.isDestroyed()) overlay.destroy();
+}
 const history = z
   .array(
     z.strictObject({

@@ -234,7 +234,9 @@ const reply = z.object({
   rows: z.array(z.string()).optional(),
   folder: z.string().optional(),
 });
-export default function Office() {
+export default function Office({
+  pickSource,
+}: { pickSource?: (folder: boolean) => Promise<string> } = {}) {
   const job = useDocumentTask();
   const [parallel, setParallel] = useState("");
   const [pages, expected] = useState("");
@@ -243,13 +245,39 @@ export default function Office() {
   const {
     register,
     handleSubmit,
+    setValue,
     reset,
     formState: { isSubmitting },
   } = useForm<z.infer<typeof form>>({
     resolver: zodResolver(form),
     defaultValues: { path: "", other: "", arg: "" },
   });
-  const [title, hint, arg] = tools[op];
+  const [title, hint, arg] =
+    pickSource && op === 65
+      ? ["Disk · B", "Logical / allocated"]
+      : pickSource && op === 74
+        ? [tools[74][0], "DOCX"]
+        : pickSource && op === 66
+          ? [tools[66][0], "lsof"]
+          : pickSource && op === 76
+            ? [tools[76][0], "PDF · Tesseract"]
+            : tools[op];
+  const browse = (field: "path" | "other") =>
+    pickSource && (
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            const path = await pickSource([62, 63, 64, 68].includes(op));
+            if (path) setValue(field, path);
+          } catch {
+            set({ error: ui("Dosya seçilemedi.") });
+          }
+        }}
+      >
+        {ui("Seç")}
+      </button>
+    );
   const canCompare = [
     61, 65, 66, 67, 78, 80, 81, 83, 84, 112, 114, 117, 120,
   ].includes(op);
@@ -304,7 +332,15 @@ export default function Office() {
           return;
         set({});
         try {
-          set(reply.parse(await runDocument(title, request)));
+          set(
+            reply.parse(
+              await runDocument(
+                title,
+                request,
+                pickSource ? "portable" : "windows",
+              ),
+            ),
+          );
         } catch (e) {
           set({
             error: typeof e === "string" ? e : "Yerel işlem tamamlanamadı.",
@@ -348,7 +384,11 @@ export default function Office() {
                   .slice(i * 10, i * 10 + 10)
                   .map(([id, [name]]) => (
                     <option value={id} key={id}>
-                      {ui(name)}
+                      {pickSource && id === "65"
+                        ? "Disk · B"
+                        : pickSource && id === "66"
+                          ? "lsof"
+                          : ui(name)}
                     </option>
                   ))}
               </optgroup>
@@ -360,6 +400,7 @@ export default function Office() {
           <label>
             {ui("Yerel kaynak yolu")}{" "}
             <input required maxLength={1500} {...register("path")} />
+            {browse("path")}
           </label>
         )}
         {canCompare && (
@@ -380,6 +421,7 @@ export default function Office() {
               maxLength={1500}
               {...register("other")}
             />
+            {browse("other")}
           </label>
         )}
         {[75, 76].includes(op) && (

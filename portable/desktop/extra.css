@@ -1,0 +1,57 @@
+.extraTools [role="tablist"] {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.extraTools [role="tab"] {
+  padding: 6px 10px;
+  font-size: 14px;
+}
+.extraTools [aria-selected="true"] {
+  color: var(--bg);
+  background: var(--accent);
+}
+.extraTools [role="tabpanel"],
+.extraTools .grid,
+.extraTools fieldset,
+.extraTools label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.extraTools :is(select, input, textarea, button) {
+  max-width: 100%;
+  width: auto;
+}
+.extraTools [role="status"],
+.extraTools pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+  user-select: text;
+}
+.extraTools img,
+.extraTools video {
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+}
+.extraTools [role="tabpanel"] {
+  max-height: 42vh;
+  overflow: auto;
+  padding: 5px;
+  background: var(--bg);
+  color: var(--text);
+}
+.extraTools :is(h3, p) {
+  margin: 4px 0;
+}
+.extraTools [role="status"]:not(:empty) {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+}

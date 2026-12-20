@@ -29,7 +29,10 @@ def require(ok, msg="Girdi veya seçenek geçersiz."):
 
 
 def attrs(p):
-    return p.lstat().st_file_attributes
+    info = p.lstat()
+    if os.name != "nt":
+        return 1024 if stat.S_ISLNK(info.st_mode) or not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)) else 0
+    return info.st_file_attributes
 
 
 def offline(p):
@@ -37,6 +40,10 @@ def offline(p):
 
 
 def local(p):
+    if os.name != "nt":
+        require(p.is_absolute() and ".." not in p.parts and p.anchor == "/")
+        require(not any(attrs(q) for q in (*p.parents, p)), "Bağlantı veya özel dosya desteklenmiyor.")
+        return p
     require(
         p.is_absolute()
         and re.fullmatch("[a-zA-Z]:", p.drive)
@@ -88,7 +95,7 @@ def archive(p, office=False):
             if q.anchor
             or ".." in q.parts
             or ":" in str(q)
-            or os.path.isreserved(q)
+            or reserved(q)
             or stat.S_ISLNK(i.external_attr >> 16)
         ]
         doubles = [str(q) for q, c in collections.Counter(names).items() if c > 1]
@@ -111,9 +118,14 @@ def archive(p, office=False):
         ]
 
 
+def reserved(p):
+    if os.name == "nt":
+        return os.path.isreserved(p)
+    return any(part.endswith((" ", ".")) or part.split(".")[0].upper() in {"NUL","COM1","LPT1","CON","PRN","AUX"} for part in PureWindowsPath(p).parts)
+
 def clean(name):
     s = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", name).strip(" .")[:100]
-    require(s and not os.path.isreserved(s))
+    require(s and not reserved(s))
     return s
 
 
@@ -126,6 +138,12 @@ def image(path):
 
 
 def locked(p):
+    if os.name != "nt":
+        tool = next((v for v in ("/usr/sbin/lsof","/usr/bin/lsof","/usr/local/bin/lsof") if Path(v).is_file()), None)
+        require(tool, "lsof gerekli.")
+        result = subprocess.run([tool, "-nP", "-Fpc", "--", str(p)],capture_output=True,timeout=8)
+        require(result.returncode in (0,1))
+        return result.stdout.decode("utf8","replace").splitlines() or ["Görünür açık tanıtıcı bulunamadı."]
     import ctypes.wintypes as w
 
     dll = ctypes.WinDLL("rstrtmgr")
@@ -307,6 +325,9 @@ def files(op, p, q, arg, out, base):
         temp.rename(out / ("Kopya-" + clean(p.name)))
         return ["Önceki bölüm ve tamamlanan kopya doğrulandı."]
     arr = items(p) if p.is_dir() else [p]
+    if op == 65 and os.name != "nt":
+        info = [f.stat() for f in arr]
+        return [f"{sum(i.st_size for i in info)} B · logical", f"{sum(i.st_blocks * 512 for i in info)} B · allocated"]
     if op == 65:
         rows = [f for f in arr if offline(f)]
         return [
@@ -425,7 +446,29 @@ def files(op, p, q, arg, out, base):
         return rows
 
 
+def portable_font():
+    return next((Path(path) for path in ["/System/Library/Fonts/Supplemental/Arial.ttf","/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf","/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf"] if Path(path).is_file()),Path("DejaVuSans.ttf"))
+
 def recognize(im, lines=False):
+    if os.name != "nt":
+        import io
+        from types import SimpleNamespace
+        tool = next((v for v in ("/usr/bin/tesseract","/opt/homebrew/bin/tesseract","/usr/local/bin/tesseract") if Path(v).is_file()),None)
+        require(tool, "Tesseract OCR gerekli.")
+        im.thumbnail((3400,3400))
+        buf=io.BytesIO()
+        im.save(buf,format="PNG")
+        for lang in ["tur+eng","eng"]:
+            res=subprocess.run([tool,"stdin","stdout","-l",lang,"tsv"],input=buf.getvalue(),capture_output=True,timeout=45)
+            if res.returncode==0:
+                break
+        require(res.returncode==0,"Tesseract dil paketi gerekli.")
+        words=[]
+        for row in csv.DictReader(io.StringIO(res.stdout.decode("utf8")), delimiter="\t",quoting=csv.QUOTE_NONE):
+            if row.get("text"):
+                rect=SimpleNamespace(x=int(row["left"]),y=int(row["top"]),height=int(row["height"]))
+                words.append(SimpleNamespace(text=row["text"],bounding_rect=rect))
+        return " ".join(w.text for w in words) if lines else words
     import asyncio
 
     from winrt.windows.graphics.imaging import (
@@ -455,6 +498,47 @@ def recognize(im, lines=False):
     return [word for line in result.lines for word in line.words]
 
 
+def grid_tables(path):
+    """Read regular ruled tables without pdfminer on Intel Mac."""
+    import numpy as np
+    import pypdfium2 as pdfium
+
+    def axes(counts, threshold):
+        hits = np.flatnonzero(counts >= threshold)
+        return [float(part.mean()) for part in np.split(hits, np.where(np.diff(hits)>1)[0]+1) if part.size]
+
+    with pdfium.PdfDocument(path) as doc:
+        require(0 < len(doc) <= 150)
+        for page in doc:
+            w, h = page.get_size()
+            scale = min(2, 3000 / max(w,h))
+            pixels = np.asarray(page.render(scale=scale).to_pil().convert("L")) < 140
+            ys = axes(pixels.sum(axis=1), max(60, pixels.shape[1]*0.25))
+            if not 2 <= len(ys) <= 501:
+                continue
+            xs = axes(pixels[int(ys[0]):int(ys[-1])+1].sum(axis=0), max(12, (ys[-1]-ys[0])*0.92))
+            if not 2 <= len(xs) <= 101:
+                continue
+            ys = [y for y in ys if pixels[round(y),int(xs[0]):int(xs[-1])].mean() > 0.9]
+            if len(ys)<2:
+                continue
+            text = page.get_textpage()
+            rows = [[text.get_text_bounded(a/scale, h-bottom/scale, b/scale, h-top/scale).strip()
+                     for a,b in zip(xs,xs[1:])] for top,bottom in zip(ys,ys[1:])]
+            if any(any(row) for row in rows):
+                yield rows
+
+def ruled_tables(path):
+    try:
+        import pdfplumber
+    except ImportError:
+        yield from grid_tables(path)
+        return
+    with pdfplumber.open(path) as doc:
+        require(0 < len(doc.pages) <= 150)
+        for page in doc.pages:
+            yield from page.extract_tables()
+
 def pdf(op, p, q, arg, out):
     from pypdf import PdfReader, PdfWriter
 
@@ -476,20 +560,16 @@ def pdf(op, p, q, arg, out):
         return [f"{len(w.pages)} sayfa doğrulandı."]
     if op == 77:
         import openpyxl
-        import pdfplumber
-
         wb = openpyxl.Workbook()
         ws = wb.active
         seen = set()
-        with pdfplumber.open(p) as doc:
-            for page in doc.pages:
-                for table in page.extract_tables():
-                    for i, row in enumerate(table):
-                        if not i and tuple(row) in seen:
-                            continue
-                        if not i:
-                            seen.add(tuple(row))
-                        ws.append([safe(v) for v in row])
+        for table in ruled_tables(p):
+            for i, row in enumerate(table):
+                if not i and tuple(row) in seen:
+                    continue
+                if not i:
+                    seen.add(tuple(row))
+                ws.append([safe(v) for v in row])
         require(seen, "Çizgili tablo bulunamadı.")
         wb.save(out / "tablo.xlsx")
         return [f"{ws.max_row} satır"]
@@ -583,7 +663,7 @@ def pdf(op, p, q, arg, out):
     from reportlab.pdfgen.canvas import Canvas
 
     pdfmetrics.registerFont(
-        TTFont("TR", str(Path(os.environ["WINDIR"], "Fonts", "arial.ttf")))
+        TTFont("TR", str(Path(os.environ["WINDIR"], "Fonts", "arial.ttf") if os.name=="nt" else portable_font()))
     )
     c = Canvas(str(out / "aranabilir.pdf"))
     count = 0
@@ -1655,7 +1735,7 @@ def slide_text_overflow(shape):
             "verdana": ("verdana.ttf", "verdanab.ttf"),
             "courier new": ("cour.ttf", "courbd.ttf"),
         }
-        path = (
+        path = portable_font() if os.name != "nt" else (
             Path(os.environ["SystemRoot"])
             / "Fonts"
             / fonts.get(family.casefold(), ("arial.ttf", "arialbd.ttf"))[int(bold)]
@@ -1829,6 +1909,8 @@ _media_job = None
 
 
 def contain_media():
+    if os.name != "nt":
+        return
     global _media_job
     if _media_job is not None:
         return
@@ -1889,9 +1971,9 @@ def captions(cmd, arg, out, voice, run):
                 require(part < 288, "Ses 24 saat sınırını aşıyor.")
                 run(
                     [
-                        str(voice / "whisper-cli.exe"),
+                        str(voice / ("whisper-cli.exe" if os.name=="nt" else "whisper-cli")),
                         "-m",
-                        str(voice / "base.bin"),
+                        str(voice / "base.bin") if os.name=="nt" else os.environ["TALON_MODEL"],
                         "-l",
                         "tr",
                         "-np",
@@ -2096,7 +2178,7 @@ def media(op, p, arg, out, voice):
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
-            creationflags=0x08000000,
+            creationflags=0x08000000 if os.name=="nt" else 0,
             timeout=180 if op == 118 else 80,
             check=False,
         )
