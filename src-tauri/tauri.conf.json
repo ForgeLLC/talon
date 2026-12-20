@@ -1,0 +1,37 @@
+{
+  "productName": "Talon",
+  "version": "0.12.0",
+  "identifier": "app.talon.desktop",
+  "build": {
+    "beforeDevCommand": "npm run web",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Talon",
+        "devtools": false,
+        "visible": false,
+        "center": true,
+        "backgroundColor": "#00000000",
+        "width": 464,
+        "height": 84,
+        "decorations": false,
+        "resizable": false,
+        "shadow": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "focus": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:"
+    }
+  },
+  "bundle": {
+    "resources": ["engine/"],
+    "icon": ["icons/icon.ico", "icons/icon.png"]
+  }
+}

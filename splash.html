@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Talon Logo</title>
+    <style>
+      html,
+      body,
+      #stage {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+      }
+      canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+      }
+      .anchor {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 180px;
+        height: 180px;
+        transform: translate(-50%, -50%);
+      }
+      #stage {
+        animation: appear 1.94s both;
+      }
+      @keyframes appear {
+        0% {
+          opacity: 0;
+        }
+        23%,
+        76% {
+          opacity: 1;
+        }
+        100% {
+          opacity: 0;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #stage {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage"></div>
+    <div class="anchor"></div>
+    <script type="module" src="/src/splash.ts"></script>
+  </body>
+</html>

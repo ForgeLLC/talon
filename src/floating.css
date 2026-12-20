@@ -1,0 +1,215 @@
+:root:has(.floating) {
+  background: transparent;
+  color-scheme: normal;
+}
+.floating {
+  position: fixed;
+  inset: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 9px;
+  color: var(--ink);
+  font-family: "Manrope Variable", sans-serif;
+}
+.capsule,
+.answer {
+  border: 1px solid rgb(135 190 255/0.38);
+  background: var(--bg);
+  box-shadow:
+    inset 0 1px 1px rgb(243 247 255/0.12),
+    inset 0 -6px 20px var(--accent);
+}
+.capsule {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 72px;
+  border-radius: 38px;
+  padding: 0 12px 0 8px;
+  gap: 2px;
+  animation: arrive 0.45s ease-out both;
+}
+.floating button {
+  padding: 0;
+  border-radius: 50%;
+  width: 32px;
+  height: 34px;
+  justify-content: center;
+  flex: none;
+}
+.floating .grip {
+  width: 50px;
+  height: 50px;
+  cursor: grab;
+}
+.grip img {
+  width: 33px;
+  pointer-events: none;
+  filter: drop-shadow(0 0 6px rgb(135 190 255/0.38));
+  animation: hoverMark 5s ease-in-out infinite;
+}
+.voiceBody {
+  min-width: 0;
+  flex: 1;
+  margin-inline: 7px 0;
+}
+.voiceBody input,
+.voiceBody [role="status"] {
+  background: none;
+  outline: none;
+  border: none;
+  color: var(--ink);
+  padding: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 620;
+  line-height: 1.55;
+}
+.voiceBody input::placeholder {
+  color: var(--ink);
+}
+.voiceBody small,
+.answer strong {
+  font-size: 12px;
+  letter-spacing: 0.015em;
+  color: var(--mute);
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.floating .talk {
+  background: var(--blue);
+  color: var(--bg);
+  width: 44px;
+  height: 44px;
+  margin-inline: 6px;
+}
+.talk svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.1;
+}
+.recording .talk,
+.busy .talk {
+  background: var(--ink);
+  box-shadow: 0 0 16px rgb(135 190 255/0.5);
+}
+.recording .talk svg,
+.busy .talk svg {
+  fill: currentColor;
+  width: 15px;
+}
+.floating .signal {
+  width: 62px;
+  gap: 2px;
+  border-radius: 10px;
+  height: 36px;
+}
+.signal span {
+  width: 2px;
+  border-radius: 4px;
+  background: var(--blue);
+  animation: pulse 2s ease-in-out infinite;
+}
+.recording .signal span {
+  animation-duration: 0.45s;
+  scale: 1 calc(0.28 + var(--volume, 0) * 1.4);
+}
+.processing .signal span,
+.busy .signal span {
+  animation-duration: 0.68s;
+}
+.answer {
+  border-radius: 23px;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 9px 17px 14px;
+  animation: arrive 0.2s ease-out;
+}
+.answer > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--blue);
+}
+.answer button {
+  margin-left: auto;
+}
+.answer article {
+  display: block;
+  overflow: auto;
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 3px 0;
+}
+.answer article b {
+  color: var(--blue);
+  display: block;
+  margin-bottom: 6px;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scaleY(0.24);
+    opacity: 0.45;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+@keyframes hoverMark {
+  0%,
+  100% {
+    transform: translateY(1px) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(5deg);
+  }
+}
+.floating button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.floating .modes {
+  margin-top: auto;
+  gap: 6px;
+}
+.floating .modes button {
+  border-radius: 10px;
+  width: auto;
+  padding-inline: 12px;
+}
+.voiceBody [role="status"] {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.floating[data-sharing="true"] .capsule {
+  border-color: var(--blue);
+}
+.floating[data-sharing="true"] small {
+  color: var(--blue);
+  font-weight: 750;
+}
+.floating .modes button {
+  font-size: 14px;
+}
+
+.floating button.jobAction{display:inline-flex; width:auto;min-width:0;height:auto;padding:2px 6px;color:var(--blue);font-size:14px;line-height:1.4}

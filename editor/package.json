@@ -1,0 +1,29 @@
+{
+  "name": "talon-editor",
+  "publisher": "talon-local",
+  "displayName": "Talon · Editör",
+  "version": "0.3.0",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "main": "./entry.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "talon.symbol",
+        "title": "Talon · Simgeyi bul"
+      },
+      {
+        "command": "talon.references",
+        "title": "Talon · Kullanım yerlerini göster"
+      },
+      {
+        "command": "talon.environment",
+        "title": "Talon · Terminal ortamını göster"
+      }
+    ]
+  },
+  "activationEvents": [
+    "onStartupFinished"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Talon · Sekme araçları",
+  "version": "0.6.0",
+  "description": "Yalnız seçtiğiniz sekmede form, tablo, tarih ve toplantı araçları.",
+  "permissions": ["activeTab", "scripting", "storage", "tabGroups"],
+  "optional_permissions": ["downloads", "downloads.open"],
+  "incognito": "not_allowed",
+  "action": {
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "lifecycle.js"
+  },
+  "optional_host_permissions": ["http://127.0.0.1/*"],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzlEUWg06jEVvfGN4664QSKdxqK0xxh08Zw8IQjO6tQr4s3b04pHh7h9ERf/Ni2rxpGyqR/b7kT60hcP25l8aA2Djl8Bqdpwmvtr1FZscJuFXrQWuxIQeIfyquIaIVjF2nw9W0k1fLl/OZ7zCY+7/WqskKU5gtfSlpRT4EGTcVDZI1yK9EHPGe+aeTF7plngIwqUUqm5jb3OOs7KpJ3t8JzXRoNiMozs+1DIV7GTxVISwq68pMH1PYt75Q8HuSWIVKflDeeLSuRBgaA2eF3FkL992JBtmKOwki+lFjKKZPBPR84s4pkOBacC9QELN/jYxhoBnPo/uefh3dRsX5EFM8wIDAQAB"
+}

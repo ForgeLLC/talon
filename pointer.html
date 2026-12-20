@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Talon İşaretçi</title>
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: transparent;
+        pointer-events: none;
+      }
+      #cursor {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        opacity: 0;
+        filter: drop-shadow(0 3px 5px #080e1a66);
+      }
+      svg {
+        width: 29px;
+        height: 34px;
+        position: absolute;
+        top: 0;
+        left: 0;
+        overflow: visible;
+      }
+      span {
+        position: absolute;
+        top: 26px;
+        left: 23px;
+        background: #102543;
+        border: 1px solid #87beff;
+        color: #f3f7ff;
+        font: 600 13px "Segoe UI";
+        padding: 4px 12px;
+        white-space: nowrap;
+        border-radius: 4px 16px 16px 16px;
+      }
+      b {
+        position: absolute;
+        inset: -20px;
+        border-radius: 50%;
+        border: 2px solid #87beff;
+        opacity: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="marks" style="position:fixed;inset:0;width:100%;height:100%"></canvas>
+    <div id="cursor"><b></b><span>Talon</span></div>
+    <script type="module" src="/src/pointer.ts"></script>
+  </body>
+</html>

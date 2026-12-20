@@ -1,0 +1,59 @@
+.voiceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+.voiceGrid .wide {
+  grid-column: 1/-1;
+}
+.voiceGrid textarea {
+  display: block;
+  resize: vertical;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--bg);
+  font: inherit;
+  border-radius: 10px;
+  width: 100%;
+  padding: 10px;
+  margin-top: 6px;
+  min-height: 72px;
+  height: auto;
+}
+.voiceGrid input {
+  accent-color: var(--blue);
+}
+.voiceGrid input[type="range"] {
+  padding-inline: 0;
+}
+.voiceGrid .voiceToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.voiceGrid input[type="checkbox"] {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+.voiceGrid button {
+  background: var(--accent);
+  color: var(--blue);
+  justify-content: center;
+}
+.voiceGrid p,
+.answer .voiceTiming {
+  color: var(--mute);
+  line-height: 1.55;
+  font-size: 14px;
+}
+.answer .voiceTiming {
+  display: block;
+  margin-top: 8px;
+}
+.answer mark {
+  color: var(--bg);
+  background: var(--blue);
+  border-radius: 4px;
+}

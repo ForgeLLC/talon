@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Talon</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>Talon <span id="profile"></span></header>
+    <p id="info"></p>
+    <button id="pin">Bu sekmeyi seç</button>
+    <button id="forget">İzni bırak</button>
+    <details>
+      <summary>Etiketle işlem</summary>
+      <label
+        >Görünür hedefin tam adı<input
+          id="targetLabel"
+          maxlength="120"
+          autocomplete="off"
+      /></label>
+      <label
+        >Boş alana yazılacak metin<input
+          id="targetText"
+          maxlength="500"
+          autocomplete="off"
+      /></label>
+      <button id="fill">Metni incele</button>
+      <button id="press">Düğmeyi incele</button>
+      <button id="follow">Bağlantıyı incele</button>
+      <p>
+        İşlemden önce onay istenir. Site yazılanları anında kaydedebilir. Özel
+        bilgi girmeyin.
+      </p>
+    </details>
+    <section>
+      <label
+        >Form için aynı kökendeki çerçeve başlığı (isteğe bağlı)<input
+          id="frameTitle"
+          maxlength="100"
+      /></label>
+      <label>Beklenecek panel başlığı<input id="panel" maxlength="80" /></label>
+      <button id="scan">Formu incele</button
+      ><button id="focus">İlk hataya git</button>
+      <label>Tarih alanının etiketi<input id="field" maxlength="120" /></label>
+      <label>Yeni tarih<input id="date" type="date" /></label>
+      <button id="apply">Tarihi uygula</button>
+    </section>
+    <section>
+      <label
+        >Satır kimliğini taşıyan sütun<input
+          id="column"
+          type="number"
+          min="1"
+          max="50"
+          value="1"
+      /></label>
+      <button id="table">İlk tabloyu birleştir</button
+      ><button id="pages">En çok 10 sayfayı birleştir</button
+      ><button id="export">Raporu indir</button>
+      <p>
+        Otomatik geçiş yalnız aynı tablo bölümünde Sonraki sayfa düğmesi bulunan
+        dinamik sayfalarda çalışır. Farklı alan adlarındaki çerçeveler okunmaz.
+      </p>
+      <button id="meeting">Görüşme durumunu oku</button
+      ><label
+        ><input type="checkbox" id="monitor" />Bu menü açıkken görüşme durumunu
+        iki saniyede bir yenile</label
+      >
+    </section>
+    <section>
+      <label
+        >İndirme bağlantısının tam metni<input id="link" maxlength="120"
+      /></label>
+      <button id="arm">Sesli indirme için bağlantıyı bağla</button>
+      <button id="disarm" hidden>Sesli bağlantıyı çöz</button>
+      <p id="voiceState" role="status"></p>
+      <button id="voiceClaim" hidden>Kod eşleşiyor, indir ve incele</button>
+      <button id="download">Bağlantıyı indir</button
+      ><button id="check">Durumu denetle</button
+      ><button id="reveal">Tamamlanan dosyayı klasörde göster</button>
+      <button id="transfer">İndir ve incele</button>
+      <button id="reviewOpen">Dosyayı açmadan önce incele</button>
+      <button id="openFile" hidden>İncelediğim dosyayı aç</button>
+      <p>
+        Yalnız HTTPS üzerinden indirilen TXT, PNG ve JPEG dosyaları. İndirme
+        sonrası otomatik açma veya paylaşma yapılmaz.
+      </p>
+    </section>
+    <label
+      >Grup adı<input id="groupName" maxlength="50" value="Araştırma"
+    /></label>
+    <button id="group">Seçili sekmeleri grupla</button>
+    <details>
+      <summary>Jira Cloud</summary>
+      <button id="jira">İzinli geçişleri getir</button>
+      <select id="transitions" aria-label="Görev geçişi"></select>
+      <button id="transition">Geçişi incele ve onayla</button>
+    </details>
+    <pre role="status" id="output"></pre>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

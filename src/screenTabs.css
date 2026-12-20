@@ -1,0 +1,46 @@
+.tabResults {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.tabResults table {
+  table-layout: fixed;
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.tabResults th,
+.tabResults td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px;
+  border: 1px solid var(--line);
+}
+.tabResults th {
+  background: var(--accent);
+  color: var(--blue);
+}
+.tabResults th:first-child {
+  width: 16%;
+}
+.tabResults article {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.tabResults .sourceLink {
+  font-weight: 650;
+  color: var(--blue);
+  user-select: text;
+}
+.tabResults td,
+.tabResults p {
+  user-select: text;
+}
+.tabFields {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-height: 165px;
+  overflow: auto;
+}

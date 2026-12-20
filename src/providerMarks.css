@@ -1,0 +1,53 @@
+.providerMark {
+  object-fit: contain;
+  flex: none;
+}
+:root:not([data-theme="light"]) .providerMark:not([data-brand="telnyx"]) {
+  filter: brightness(0) invert(1);
+}
+.modal .providerChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.modal .providerChoices button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 650;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--ink);
+}
+.modal .providerChoices button[data-state="on"] {
+  border-color: var(--blue);
+  background: var(--accent);
+  color: var(--ink);
+}
+.modal .providerChoices button:hover {
+  border-color: var(--blue);
+}
+.modal .providerChoices button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.modal .markedSelect {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.modal .markedSelect select {
+  min-width: 0;
+}
+.modal .endpointHint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
