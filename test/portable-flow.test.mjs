@@ -23,13 +23,14 @@ async function fixture(t) {
     outfile,
   });
   const { flow } = await import(pathToFileURL(outfile).href);
-  return async (req, run) =>
+  return async (req, run, dispatch) =>
     JSON.parse(
       await flow(
         home,
         { type: "flow", ...req },
         run,
         new AbortController().signal,
+        dispatch,
       ),
     ).items[0];
 }
@@ -100,4 +101,63 @@ test("Unknown actions and unbound conditions rejected", async (t) => {
   await assert.rejects(save([steps[1]]));
   await assert.rejects(save([{ ...steps[3], action: "shell" }]));
   await assert.rejects(save(Array(17).fill(steps[3])));
+});
+
+test("Browser and local tools route through the reviewed dispatcher with stale and interrupted action checks", async (t) => {
+  const call = await fixture(t);
+  const definition = {
+    name: "Browser tools",
+    steps: [
+      {
+        action: "openPage",
+        prompt: "https://example.invalid/",
+        when: "always",
+      },
+      { action: "readPage", prompt: "", when: "always" },
+      { action: "devices", prompt: "", when: "always" },
+    ],
+  };
+  for (const prompt of [
+    "file:///test",
+    "https://user@example.invalid",
+    "https://example.invalid/?token=data",
+  ])
+    await assert.rejects(
+      call({
+        action: "save",
+        definition: {
+          ...definition,
+          steps: [{ ...definition.steps[0], prompt }],
+        },
+      }),
+    );
+  const { id } = await call({ action: "save", definition });
+  const step = { action: "step", index: 0, id };
+  await assert.rejects(
+    call(step, null, async (req) => {
+      assert.equal(req.type, "browser");
+      assert.equal(req.action, "open");
+      throw Error("interrupted");
+    }),
+    /interrupted/,
+  );
+  await assert.rejects(
+    call(step, null, () => assert.fail()),
+    /uncertain/,
+  );
+  await call({ ...step, action: "verify" });
+  await assert.rejects(
+    call(step, null, () => assert.fail()),
+    /stale/,
+  );
+  const read = await call({ ...step, index: 1 }, null, async (req) => {
+    assert.equal(req.action, "read");
+    return "contents";
+  });
+  assert.equal(read.index, 2);
+  const done = await call({ ...step, index: 2 }, null, async (req) => {
+    assert.deepEqual(req, { type: "system", action: "devices" });
+    return JSON.stringify({ message: "yes", items: [] });
+  });
+  assert.equal(done.index, 3);
 });

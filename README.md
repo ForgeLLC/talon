@@ -40,7 +40,7 @@ Verify the matching SHA-256 file before opening. Windows builds have no publishe
 
 ### Portable bar on Linux and macOS
 
-Click the logo to expand the bar. Try **System** or preview **System, wait 500 ms, Calculator**. Application launches require confirmation. Document inspection reads metadata and a checksum from a selected TXT, CSV or Markdown file. Dictation goes to a draft first. **Ask a model** supports the listed API profiles with session-only keys. Optionally save a default endpoint and model without credentials. Text requests send the reviewed message. A separate screen question can include one reviewed image.
+Click the logo to expand the bar. Try **System** or preview **System, wait 500 ms, Calculator**. Application launches require confirmation. Document inspection reads metadata and a checksum from a selected TXT, CSV or Markdown file. Dictation goes to a draft first. **Ask a model** supports temporary keys and optional encrypted credentials for saved profiles. Optionally save a default endpoint and model without credentials. Text requests send the reviewed message. A separate screen question can include one reviewed image.
 
 On macOS, allow Microphone and Screen Recording when using those features. OCR uses Apple Vision. On Linux, use a graphical desktop with GTK and Chromium dependencies, a supported editor or calculator and a working screen capture backend. For OCR on Ubuntu run `sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-tur`. Desktop and sandbox policies may limit screen capture, positioning and always-on-top behavior. Keep the Chromium sandbox enabled.
 
@@ -52,6 +52,14 @@ For click, scroll or single-line typing, select the action in Tools, confirm, sw
 
 **Workspace** brings together the following tools.
 
+- **System** lists applications, windows, audio devices, printers and startup items. Select an app to give it an alias, then try `open sketch`. On Linux install Python 3, wmctrl, x11-utils, xdotool, pulseaudio-utils and cups-client. Window placement needs X11 or an exposed XWayland window. A PulseAudio-compatible server can route individual streams. macOS uses Accessibility and CoreAudio with device-level output selection.
+- **Browser** operates on Talon’s own tabs. Review links, form errors, tables and selected fields. The local camera check needs explicit permission. Preview and lock one window before OCR or image review. Re-select if its title or ID changes.
+- **Files** previews up to 500 files in one folder tree. A move requires a fresh plan, Python 3 and a filesystem supporting exclusive rename. Conflicting names stay put. For page numbers in a new DOCX index, enter `LibreOffice` in Documents tool 74 with LibreOffice Writer installed. A PDF accompanies the indexed copy.
+- **Flows** supports conditional steps and optional time or folder reminders while Talon runs. Reminders never execute a task automatically. Try `list windows then open bluetooth settings` or `ekranı oku` as local commands.
+- **Settings** supports personal, work and study data directories. Switching restarts Talon. Profiles can route chat, planning, vision and speech separately. Saving keys needs an encrypted system keyring. Optional flat cost estimates count attempts. Transfer receipts cover the last 100 tracked model, voice and Whisper download requests per workspace while history is enabled. They exclude browser navigation and external tools.
+- **Memory & diagnostics** can check battery and thermal data, list models in local Ollama memory, keep an installed model warm for ten minutes or unload it. Thermal readings depend on OS support.
+
+
 - **Assistant** previews one display locally. Confirm the selected model and destination before sending the frame. Screenshots expire after one minute. A proposed local plan is parsed against the supported command list and requires approval.
 - **Desktop** inspects the focused window via macOS Accessibility or Linux AT-SPI (python3-pyatspi). Only unique, enabled zoom and sidebar buttons can be activated here. The app rechecks the window and control before activation.
 - **Chrome** opens the bundled extension folder. Load it from chrome://extensions in developer mode, select a link in the extension and compare the short-lived download code. Opening a file requires a separate decision.
@@ -59,7 +67,7 @@ For click, scroll or single-line typing, select the action in Tools, confirm, sw
 - **Business**, **Mail** and **Calendar** use local files. EML drafts and ICS schedules do not imply server delivery or sync.
 
 - **Flows** stores up to 20 routines with 16 conditional steps each. Review one step at a time and verify uncertain launches before continuing.
-- **Speech services** records or imports a WAV file. Play it back and confirm the destination before transcription. Secrets are session-only. Offline lock blocks this transfer.
+- **Speech services** records or imports a WAV file. Play it back and confirm the destination before transcription. The standalone WAV tool uses session-only keys. Offline lock blocks this transfer.
 - **Memory & diagnostics** stores only notes you approve using the OS keyring. Notes can be edited, deleted and copied to the draft. Local diagnostics list files and inspect Ollama and LM Studio endpoints on demand.
 - **Annotations** provides temporary pen, arrow and label overlays on a chosen screen. Native overlays require compositor support.
 

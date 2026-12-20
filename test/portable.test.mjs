@@ -21,7 +21,13 @@ test("Portable commands respect locale, order and action limits", () => {
     { action: "document" },
     { action: "wait", ms: 250 },
   ]);
+  assert.deepEqual(parseSteps("Ekranda ne yazıyor?"), [{ action: "localOCR" }]);
+  assert.deepEqual(
+    parseSteps("Pencereleri listele sonra Bluetooth ayarlarını aç"),
+    parseSteps("List windows then open bluetooth settings"),
+  );
   for (const text of [
+    "Bluetooth ayarlarını açma",
     "shell",
     "open calculator, calculator, editor",
     "30001 ms bekle",

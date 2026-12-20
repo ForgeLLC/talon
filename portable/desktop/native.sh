@@ -11,6 +11,7 @@ cmake --build "$stage/build" --target whisper-cli --parallel 3
 cp "$stage/build/bin/whisper-cli" dist/native/
 if [[ "$(uname)" == Darwin ]]; then
   swiftc -O portable/desktop/action.swift -o dist/native/talon-action
+  swiftc -O portable/desktop/system.swift -o dist/native/talon-system
   swiftc -O portable/desktop/access.swift -o dist/native/talon-access
   swiftc -O portable/desktop/ocr.swift -o dist/native/talon-ocr
 else

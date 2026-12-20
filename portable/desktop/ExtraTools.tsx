@@ -1,3 +1,6 @@
+import { Organizer } from "./OrganizerPanel";
+import { SystemTools } from "./SystemTools";
+import { BrowserPanel } from "./BrowserPanel";
 import { FlowPanel } from "./FlowPanel";
 import { SpeechServices } from "./SpeechServices";
 import { AnnotateTools } from "./AnnotateTools";
@@ -21,6 +24,9 @@ interface Props {
   busy: boolean;
   tr: boolean;
   target: Profile;
+  planModel?: string;
+  visionModel?: string;
+  visionUrl?: string;
   apiKey: string;
   display?: number;
   offline: boolean;
@@ -35,6 +41,9 @@ export function ExtraTools({
   busy,
   tr,
   target,
+  planModel,
+  visionModel,
+  visionUrl,
   apiKey,
   display,
   offline,
@@ -53,7 +62,15 @@ export function ExtraTools({
     review(undefined);
     setPlan("");
     tell("");
-  }, [display, offline, target.url, target.model]);
+  }, [
+    display,
+    offline,
+    target.url,
+    target.model,
+    planModel,
+    visionModel,
+    visionUrl,
+  ]);
   useEffect(() => {
     if (!frame) return;
     const timer = setTimeout(() => review(undefined), 60000);
@@ -127,6 +144,9 @@ export function ExtraTools({
         "Akışlar",
         "Ses hizmetleri",
         "Hafıza ve tanı",
+        "Sistem",
+        "Tarayıcı",
+        "Dosyalar",
       ]
     : [
         "Assistant",
@@ -139,6 +159,9 @@ export function ExtraTools({
         "Flows",
         "Speech services",
         "Memory & diagnostics",
+        "System",
+        "Browser",
+        "Files",
       ];
   return (
     <details
@@ -179,11 +202,13 @@ export function ExtraTools({
               "Aşağıya bir istek yaz. Modeli “Modele sor” bölümünden seç.",
               "Type a request below. Choose a model in Ask a model.",
             )}{" "}
-            · {target.model || t("Model seçilmedi", "No model")}
+            · {planModel || target.model || t("Model seçilmedi", "No model")}
           </small>
           <nav>
             <button
-              disabled={disabled || !text.trim() || !target.model}
+              disabled={
+                disabled || !text.trim() || !(planModel || target.model)
+              }
               onClick={() => run({ type: "plan", ...profile })}
             >
               {t("Yerel adımları planla", "Plan local steps")}
@@ -217,11 +242,13 @@ export function ExtraTools({
               />
               <small>
                 {t("Tek kare · 60 saniye · ", "One frame · 60 seconds · ")}
-                {target.url}
+                {visionUrl || target.url} · {visionModel || target.model}
               </small>
               <nav>
                 <button
-                  disabled={disabled || !text.trim() || !target.model}
+                  disabled={
+                    disabled || !text.trim() || !(visionModel || target.model)
+                  }
                   onClick={() =>
                     run({ type: "vision", ...profile, frame: frame.id })
                   }
@@ -312,6 +339,20 @@ export function ExtraTools({
         </Tabs.Content>
         <Tabs.Content value="9">
           <PersonalPanel tr={tr} busy={disabled} write={write} text={text} />
+        </Tabs.Content>
+        <Tabs.Content value="10">
+          <SystemTools tr={tr} busy={disabled} display={display} />
+        </Tabs.Content>
+        <Tabs.Content value="11">
+          <BrowserPanel
+            tr={tr}
+            busy={disabled}
+            offline={offline}
+            write={write}
+          />
+        </Tabs.Content>
+        <Tabs.Content value="12">
+          <Organizer tr={tr} busy={disabled} />
         </Tabs.Content>
       </Tabs.Root>
       <div role="status">{working ? t("İşleniyor…", "Working…") : message}</div>

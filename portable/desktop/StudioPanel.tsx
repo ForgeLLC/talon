@@ -1,11 +1,17 @@
+import { ReceiptsPanel } from "./receipts-panel";
+import { SpacesPanel } from "./spaces-panel";
+import type { Space } from "./spaces";
+import { ProviderPanel } from "./provider-panel";
 import { useState, useEffect, useRef } from "react";
 import { Tabs } from "radix-ui";
 import {
   Headphones,
+  ReceiptText,
   Mic,
   ShieldCheck,
   Settings2,
   AudioLines,
+  Route,
   Server,
   Check,
   Trash2,
@@ -18,11 +24,19 @@ import { studioSchema, type Studio } from "./studio";
 interface Props {
   tr: boolean;
   initial: Studio;
+  space: Space;
   target: Profile;
   apply: (value: Studio) => Promise<boolean>;
   close: () => void;
 }
-export function StudioPanel({ tr, initial, target, apply, close }: Props) {
+export function StudioPanel({
+  tr,
+  space,
+  initial,
+  target,
+  apply,
+  close,
+}: Props) {
   const t = (a: string, b: string) => (tr ? a : b);
   const [value, set] = useState(initial);
   const [busy, setBusy] = useState(false),
@@ -138,6 +152,12 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
     setDraft(target);
     notify("");
   }
+  function renameRoutes(from: string, to: string) {
+    const routes = { ...value.routes };
+    for (const key of Object.keys(routes) as (keyof typeof routes)[])
+      if (routes[key] === from) routes[key] = to;
+    return routes;
+  }
   function add() {
     const label = name.trim();
     const result = profile.safeParse(draft);
@@ -164,8 +184,13 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
     update({
       profiles: [
         ...value.profiles.filter((p) => p.label !== editing),
-        { label, target: result.data },
+        {
+          label,
+          target: result.data,
+          price: value.profiles.find((p) => p.label === editing)?.price,
+        },
       ],
+      routes: editing ? renameRoutes(editing, label) : value.routes,
       preferred: label,
     });
     resetDraft();
@@ -199,10 +224,12 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
   }
   const tabs = [
     ["model", Server, t("Modeller", "Models")],
+    ["providers", Route, t("Yönlendirme", "Routing")],
     ["input", Mic, t("Mikrofon", "Microphone")],
     ["words", ScrollText, t("Dikte", "Dictation")],
     ["speech", AudioLines, t("Seslendirme", "Read aloud")],
     ["privacy", ShieldCheck, t("Gizlilik", "Privacy")],
+    ["receipts", ReceiptText, t("Makbuzlar", "Receipts")],
     ["style", Settings2, t("Görünüm", "Appearance")],
   ] as const;
   function toggle(
@@ -241,8 +268,8 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
             <h2>{t("Model profilleri", "Model profiles")}</h2>
             <small>
               {t(
-                "API anahtarı oturumda kalır. Adrese gizli bilgi ekleme.",
-                "Keys stay in this session. Keep secrets out of the URL.",
+                "Anahtarlar yalnızca Yönlendirme bölümünden açıkça kaydedilir. Adrese gizli bilgi ekleme.",
+                "Keys are saved only on request under Routing. Keep secrets out of the URL.",
               )}
             </small>
             <div className="studioPair">
@@ -321,6 +348,7 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
                   aria-label={t("Kaldır ", "Remove ") + p.label}
                   onClick={() =>
                     update({
+                      routes: renameRoutes(p.label, ""),
                       profiles: value.profiles.filter((item) => item !== p),
                       preferred:
                         value.preferred === p.label ? "" : value.preferred,
@@ -331,6 +359,14 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
                 </button>
               </nav>
             ))}
+          </Tabs.Content>
+          <Tabs.Content value="providers">
+            <ProviderPanel
+              initial={initial}
+              tr={tr}
+              value={value}
+              update={update}
+            />
           </Tabs.Content>
           <Tabs.Content value="input">
             <h2>{t("Mikrofon profili", "Microphone profile")}</h2>
@@ -410,6 +446,22 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
           </Tabs.Content>
           <Tabs.Content value="words">
             <h2>{t("Dikte ve sözlük", "Dictation and dictionary")}</h2>
+            <label>
+              {t(
+                "Sürekli dikte için uyandırma sözü · İsteğe bağlı",
+                "Wake phrase for continuous dictation · Optional",
+              )}
+              <input
+                maxLength={40}
+                value={v.wake}
+                onChange={(e) => voice({ wake: e.target.value })}
+              />
+            </label>
+            {toggle(
+              t("Döküm süresini göster", "Show transcript latency"),
+              v.timing,
+              (timing) => voice({ timing }),
+            )}
             <div className="studioPair">
               <label>
                 {t("Konuşma dili", "Spoken language")}
@@ -530,6 +582,7 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
             </label>
           </Tabs.Content>
           <Tabs.Content value="privacy">
+            <SpacesPanel tr={tr} space={space} />
             <h2>{t("Veri paylaşımı", "Data sharing")}</h2>
             {toggle(
               t("Çevrimdışı kilit", "Offline lock"),
@@ -543,16 +596,22 @@ export function StudioPanel({ tr, initial, target, apply, close }: Props) {
               )}
             </small>
             {toggle(
-              t("Yerel komut geçmişi", "Record local command history"),
+              t(
+                "Yerel komut geçmişi ve veri makbuzları",
+                "Record local commands and transfer receipts",
+              ),
               value.history,
               (history) => update({ history }),
             )}
             <small>
               {t(
-                "Geçmişi kapatmak mevcut kayıtları silmez. Geçmişi Araçlar’dan temizleyebilirsin. Sıraya eklenen işler ayrıca saklanır.",
-                "Disabling history preserves existing records. Clear them under Tools. Queued tasks are saved separately.",
+                "Geçmişi kapatmak mevcut kayıtları silmez. Geçmişi Araçlar’dan, makbuzları Makbuzlar’dan temizle. Sıraya eklenen işler ayrıca saklanır.",
+                "Disabling history preserves existing records. Clear logs under Tools and receipts under Receipts. Queued tasks are saved separately.",
               )}
             </small>
+          </Tabs.Content>
+          <Tabs.Content value="receipts">
+            <ReceiptsPanel tr={tr} history={initial.history} />
           </Tabs.Content>
           <Tabs.Content value="style">
             <h2>{t("Okunabilirlik", "Readability")}</h2>

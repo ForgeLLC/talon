@@ -20,6 +20,7 @@ import { ExtraTools } from "./ExtraTools";
 import { StudioPanel } from "./StudioPanel";
 import { defaults, type Studio } from "./studio";
 import {
+  afterWake,
   dictate as appendPhrase,
   pronunciation,
   rewrite,
@@ -104,6 +105,24 @@ function Dock() {
     [localActive, setLocal] = useState(false),
     [paused, setPaused] = useState(false),
     [speaking, setSpeaking] = useState(false);
+  const remoteAudio = useRef<HTMLAudioElement | null>(null);
+  function silence() {
+    speechSynthesis.cancel();
+    const old = remoteAudio.current;
+    remoteAudio.current = null;
+    if (old) {
+      old.pause();
+      URL.revokeObjectURL(old.src);
+    }
+    setSpeaking(false);
+  }
+  const assigned = (kind: keyof Studio["routes"]) =>
+    studio.profiles.find((p) => p.label === studio.routes[kind])?.target;
+  const activeProfile = { ...presets[preset], model, url };
+  const helperTarget =
+    model && url
+      ? activeProfile
+      : (assigned("plan") ?? assigned("vision") ?? activeProfile);
   const speechLang =
     studio.recognition === "auto" ? (tr ? "tr" : "en") : studio.recognition;
   const voiceOptions = {
@@ -141,10 +160,21 @@ function Dock() {
             version = revision;
           const wav = pending.shift() ?? preview;
           preview = "";
+          const start = performance.now();
           const r = await call({ type: "audio", wav, lang: speechLang });
           if (id !== seq.current) return;
           if (r.ok && typeof r.value === "string") {
-            const phrase = r.value;
+            const phrase = voiceOptions.wake
+              ? afterWake(r.value, voiceOptions.wake)
+              : r.value;
+            if (!phrase) continue;
+            if (final && voiceOptions.timing)
+              show(
+                t("Döküm", "Transcript") +
+                  " · " +
+                  Math.round(performance.now() - start) +
+                  " ms",
+              );
             if (final) {
               write((old) => appendPhrase(old, phrase, voiceOptions));
               setPartial("");
@@ -166,9 +196,9 @@ function Dock() {
       meter: () => {},
       audioGraph: () => {},
       echo: () => false,
-      playing: () => speechSynthesis.speaking,
+      playing: () => speechSynthesis.speaking || !!remoteAudio.current,
       interrupt: () => {
-        speechSynthesis.cancel();
+        silence();
         setSpeaking(false);
       },
       lost: fail,
@@ -216,6 +246,15 @@ function Dock() {
     offline: t(
       "Çevrimdışı kilit açık. Ayarlar → Gizlilik.",
       "Offline lock is on. Settings → Privacy.",
+    ),
+    vault: t(
+      "Sistem anahtar kasası kullanılamıyor.",
+      "System vault unavailable.",
+    ),
+    budget: t("Aylık tahmini sınır doldu.", "Estimated monthly limit reached."),
+    key: t(
+      "Anahtarı Yönlendirme bölümünde kaydet.",
+      "Store the key in Routing.",
     ),
     uncertain: t(
       "Son adım belirsiz. Sonucu kontrol et. Otomatik tekrar kapalı.",
@@ -335,7 +374,7 @@ function Dock() {
     window.dispatchEvent(new Event("talon-stop"));
     ++seq.current;
     stopMic.current();
-    speechSynthesis.cancel();
+    silence();
     setSpeaking(false);
     setLocal(false);
     setPaused(false);
@@ -355,7 +394,7 @@ function Dock() {
     );
     setPaused(false);
     setSpeaking(false);
-    speechSynthesis.cancel();
+    silence();
     try {
       const r = await call(request);
       if (seq.current !== id) return;
@@ -450,13 +489,65 @@ function Dock() {
           ? {
               type: "chat",
               text,
-              target: { ...presets[preset], model, url },
-              key,
+              target: assigned("chat") ?? activeProfile,
+              key: assigned("chat") ? "" : key,
             }
           : { type: "local", text, preview },
       );
   }
-  function read() {
+  async function read() {
+    silence();
+    if (studio.routes.tts) {
+      const text = pronunciation(output, studio.voice.pronounce).spoken;
+      if (text.length > 4096) {
+        show(
+          t(
+            "Seslendirme sınırı 4096 karakter.",
+            "Speech is limited to 4096 characters.",
+          ),
+        );
+        return;
+      }
+      const id = ++seq.current;
+      work(true);
+      try {
+        const r = await call({ type: "provider", action: "speak", text });
+        if (id !== seq.current) return;
+        if (!r.ok) {
+          show(
+            errors[r.error] ||
+              t(
+                "Seslendirme profili veya MP3 çıktısı hatalı.",
+                "Check the speech profile and MP3 output.",
+              ),
+          );
+          return;
+        }
+        if (typeof r.value !== "string") throw Error();
+        const audio = new Audio(
+          URL.createObjectURL(
+            new Blob([Uint8Array.from(atob(r.value), (c) => c.charCodeAt(0))], {
+              type: "audio/mpeg",
+            }),
+          ),
+        );
+        audio.playbackRate = studio.voice.pace;
+        remoteAudio.current = audio;
+        audio.onended = audio.onerror = () => {
+          if (remoteAudio.current === audio) silence();
+        };
+        setSpeaking(true);
+        await audio.play();
+      } catch {
+        if (seq.current === id) {
+          silence();
+          show(t("Ses oynatılamadı.", "Playback failed."));
+        }
+      } finally {
+        if (seq.current === id) work(false);
+      }
+      return;
+    }
     const v = speechSynthesis
       .getVoices()
       .find(
@@ -472,7 +563,7 @@ function Dock() {
       );
       return;
     }
-    speechSynthesis.cancel();
+    silence();
     const u = new SpeechSynthesisUtterance(
       pronunciation(output, studio.voice.pronounce).spoken,
     );
@@ -524,7 +615,7 @@ function Dock() {
     function clearSession() {
       ++seq.current;
       stopMic.current();
-      speechSynthesis.cancel();
+      silence();
       secret("");
       write("");
       show("");
@@ -568,6 +659,16 @@ function Dock() {
           Talon
         </button>
         <span role="status">{prefs ? state : output || "…"}</span>
+        {expanded && prefs?.space && (
+          <small>
+            ·{" "}
+            {prefs.space === "work"
+              ? t("İş", "Work")
+              : prefs.space === "study"
+                ? t("Eğitim", "Study")
+                : t("Kişisel", "Personal")}
+          </small>
+        )}
         <aside />
         {expanded && prefs && (
           <>
@@ -621,6 +722,7 @@ function Dock() {
       {expanded && panel && (
         <StudioPanel
           tr={tr}
+          space={prefs?.space ?? "personal"}
           initial={studio}
           target={{ ...presets[preset], model, url }}
           apply={persist}
@@ -851,11 +953,21 @@ function Dock() {
             write={write}
             busy={busy}
             tr={tr}
-            target={{ ...presets[preset], model, url }}
-            apiKey={key}
+            target={helperTarget}
+            planModel={assigned("plan")?.model}
+            visionModel={assigned("vision")?.model}
+            visionUrl={assigned("vision")?.url}
+            apiKey={helperTarget === activeProfile ? key : ""}
             display={display}
             offline={studio.offline}
           />
+          {chat && assigned("chat") && (
+            <small>
+              {t("Sabit sohbet rotası", "Pinned chat route")} ·{" "}
+              {studio.routes.chat} · {assigned("chat")?.model} ·{" "}
+              {assigned("chat")?.url}
+            </small>
+          )}
           {chat && studio.profiles.length > 0 && (
             <nav className="examples">
               {studio.profiles.map((p) => (
@@ -1027,6 +1139,11 @@ function Dock() {
                 : t("Sonraki adımdan önce duraklat", "Pause before next step")}
             </button>
           )}
+          {mic && continuous && studio.voice.wake && (
+            <small>
+              {t("Uyandırma sözü", "Wake phrase")} · {studio.voice.wake}
+            </small>
+          )}
           <article aria-live="polite">
             {busy
               ? partial || output || state
@@ -1056,7 +1173,7 @@ function Dock() {
             <button
               title={t("Sesi durdur", "Stop speech")}
               onClick={() => {
-                speechSynthesis.cancel();
+                silence();
                 setSpeaking(false);
               }}
             >

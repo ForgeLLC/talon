@@ -1,4 +1,37 @@
 import { z } from "zod";
+export const extras = [
+  "openPage",
+  "readPage",
+  "pageLinks",
+  "formReview",
+  "meetingReview",
+  "pageTable",
+  "localOCR",
+  "windowList",
+  "audioList",
+  "printerList",
+  "appList",
+  "startupList",
+  "resources",
+  "disks",
+  "devices",
+  "readiness",
+  "bluetooth",
+  "displaySettings",
+  "soundSettings",
+  "networkSettings",
+  "keyboardSettings",
+] as const;
+export const effects = [
+  "calculator",
+  "editor",
+  "openPage",
+  "bluetooth",
+  "displaySettings",
+  "soundSettings",
+  "networkSettings",
+  "keyboardSettings",
+];
 export const actions = [
   "question",
   "system",
@@ -6,6 +39,7 @@ export const actions = [
   "editor",
   "document",
   "wait 1000 ms",
+  ...extras,
 ] as const;
 export const branches = ["always", "yes", "no"] as const;
 const step = z.strictObject({
@@ -27,6 +61,21 @@ export const plan = z
       if (s.action === "question") {
         if (!s.prompt.trim()) return false;
         asked = true;
+      } else if (s.action === "openPage") {
+        try {
+          const url = new URL(s.prompt);
+          if (
+            url.protocol !== "https:" ||
+            url.username ||
+            url.password ||
+            url.search ||
+            url.hash ||
+            /[\s\p{Cc}\p{Cf}]/u.test(s.prompt)
+          )
+            return false;
+        } catch {
+          return false;
+        }
       } else if (s.prompt !== "") return false;
     }
     return true;
@@ -42,8 +91,7 @@ export const routine = z
   .refine(
     (r) =>
       r.index <= r.definition.steps.length &&
-      (!r.pending ||
-        ["calculator", "editor"].includes(r.definition.steps[r.index]?.action)),
+      (!r.pending || effects.includes(r.definition.steps[r.index]?.action)),
   );
 export type Routine = z.infer<typeof routine>;
 const mutation = {

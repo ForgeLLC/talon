@@ -1,9 +1,52 @@
 import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { advance, flowRequest, routines } from "./flow";
+import { systemView } from "./system";
+import { advance, effects, extras, flowRequest, routines } from "./flow";
 const active = new Set();
-export async function flow(home, raw, run, signal) {
+export function extraRequest(step) {
+  const web = {
+    openPage: "open",
+    readPage: "read",
+    pageLinks: "links",
+    formReview: "scan",
+    meetingReview: "meeting",
+    pageTable: "table",
+  };
+  if (web[step.action])
+    return { type: "browser", action: web[step.action], text: step.prompt };
+  if (step.action === "localOCR") return { type: "ocr" };
+  const settings = {
+    bluetooth: "bluetooth",
+    displaySettings: "display",
+    soundSettings: "sound",
+    networkSettings: "network",
+    keyboardSettings: "keyboard",
+  };
+  if (settings[step.action])
+    return { type: "system", action: "settings", panel: settings[step.action] };
+  const system = {
+    windowList: "windows",
+    audioList: "audio",
+    printerList: "printers",
+    appList: "apps",
+    startupList: "startup",
+    resources: "resources",
+    disks: "disks",
+    devices: "devices",
+    readiness: "readiness",
+  };
+  if (!system[step.action]) throw Error("invalid");
+  return { type: "system", action: system[step.action] };
+}
+export function describe(req, output) {
+  if (req.type !== "system") return output.slice(0, 32000);
+  const view = systemView.parse(JSON.parse(output));
+  return [view.message, ...view.items.map((item) => item.name)]
+    .join("\n")
+    .slice(0, 32000);
+}
+export async function flow(home, raw, run, signal, dispatch) {
   const req = flowRequest.parse(raw);
   const file = join(home, "flows.json");
   if (active.has(file)) throw Error("busy");
@@ -59,16 +102,30 @@ export async function flow(home, raw, run, signal) {
           await save();
         } else {
           if (req.action !== "step") throw Error("invalid");
-          message = await run(current.action, async (at, pending) => {
-            if (item.index !== req.index) throw Error("stale");
-            if (pending && at === 0) {
+          if (extras.includes(current.action)) {
+            if (!dispatch) throw Error("invalid");
+            const request = extraRequest(current);
+            if (effects.includes(current.action)) {
               item.pending = true;
               await save();
-            } else if (!pending && at === 1) {
-              advance(item);
-              await save();
-            } else throw Error("invalid");
-          });
+            }
+            signal.throwIfAborted();
+            const output = await dispatch(request, signal);
+            signal.throwIfAborted();
+            message = describe(request, output);
+            advance(item);
+            await save();
+          } else
+            message = await run(current.action, async (at, pending) => {
+              if (item.index !== req.index) throw Error("stale");
+              if (pending && at === 0) {
+                item.pending = true;
+                await save();
+              } else if (!pending && at === 1) {
+                advance(item);
+                await save();
+              } else throw Error("invalid");
+            });
         }
       }
     }

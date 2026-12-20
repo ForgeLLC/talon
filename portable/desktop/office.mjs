@@ -109,7 +109,8 @@ export async function office(
     ![61, 65, 66, 67, 73, 78, 80, 81, 83, 84, 112, 114, 117, 120].includes(q.op)
   )
     fail("invalid");
-  if (q.op === 74 && q.arg) fail("invalid");
+  if (q.op === 74 && q.arg && q.arg.toLowerCase() !== "libreoffice")
+    fail("invalid");
   await access(ready).catch(() => fail("setup"));
   if (q.op === 118) await access(model).catch(() => fail("model"));
   await confirm(

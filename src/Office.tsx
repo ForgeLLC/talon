@@ -256,7 +256,7 @@ export default function Office({
     pickSource && op === 65
       ? ["Disk · B", "Logical / allocated"]
       : pickSource && op === 74
-        ? [tools[74][0], "DOCX"]
+        ? [tools[74][0], "DOCX · Heading 1–3 → DOCX + PDF", "LibreOffice"]
         : pickSource && op === 66
           ? [tools[66][0], "lsof"]
           : pickSource && op === 76
@@ -306,7 +306,7 @@ export default function Office({
           other: other ? data.other : "",
           arg: arg ? data.arg.trim() : "",
         };
-        if (op === 74 && request.arg) {
+        if (op === 74 && request.arg && !pickSource) {
           if (request.arg.toLowerCase() !== "word") {
             set({ error: "Seçenek olarak Word yazın veya alanı boş bırakın." });
             return;

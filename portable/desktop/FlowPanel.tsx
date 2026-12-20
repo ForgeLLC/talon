@@ -1,3 +1,4 @@
+import { TriggersPanel } from "./triggers-panel";
 import { useState, useEffect } from "react";
 import { ArrowUp, ArrowDown, Trash2, Plus } from "lucide-react";
 import {
@@ -27,6 +28,27 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
           "Metin editörü",
           "Belge",
           "1 saniye bekle",
+          "HTTPS sayfası aç",
+          "Sayfayı oku",
+          "Bağlantıları listele",
+          "Formu incele",
+          "Görüşme durumunu oku",
+          "Tabloyu incele",
+          "Yerel OCR",
+          "Pencereler",
+          "Ses aygıtları",
+          "Yazıcılar",
+          "Uygulamalar",
+          "Başlangıç",
+          "Kaynak kullanımı",
+          "Diskler",
+          "Aygıtlar",
+          "Yeniden başlatma hazırlığı",
+          "Bluetooth ayarları",
+          "Ekran ayarları",
+          "Ses ayarları",
+          "Ağ ayarları",
+          "Klavye ayarları",
         ]
       : [
           "Question",
@@ -35,6 +57,27 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
           "Text editor",
           "Document",
           "Wait 1 second",
+          "Open HTTPS page",
+          "Read page",
+          "List links",
+          "Review form",
+          "Meeting status",
+          "Inspect table",
+          "Local OCR",
+          "Windows",
+          "Audio devices",
+          "Printers",
+          "Applications",
+          "Startup",
+          "Resources",
+          "Disks",
+          "Devices",
+          "Restart readiness",
+          "Bluetooth settings",
+          "Display settings",
+          "Audio settings",
+          "Network settings",
+          "Keyboard settings",
         ])[actions.indexOf(a)];
   const branch = (a: Step["when"]) =>
     (tr
@@ -90,10 +133,16 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
         >
           {t("Kayıtları yenile", "Refresh workflows")}
         </button>
+        {working && (
+          <button onClick={() => void window.talon.request({ type: "stop" })}>
+            {t("Durdur", "Stop")}
+          </button>
+        )}
         <span role="status">
           {working ? t("İşleniyor…", "Working…") : message}
         </span>
       </nav>
+      <TriggersPanel tr={tr} items={items} busy={blocked} />
       {items.map((item) => {
         const { id, index, definition } = item,
           current = definition.steps[index],
@@ -124,8 +173,8 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
                   <>
                     <small>
                       {t(
-                        "Bu uygulama zaten açılmış olabilir. Sonucu kontrol et.",
-                        "This application may already be open. Check the result.",
+                        "Bu adım uygulanmış olabilir. Sonucu kontrol et.",
+                        "This step may have run. Check its result.",
                       )}
                     </small>
                     <button
@@ -133,8 +182,8 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
                       onClick={() => send({ ...command, action: "verify" })}
                     >
                       {t(
-                        "Açıldığını doğruladım, tekrar etme",
-                        "Confirmed open, skip replay",
+                        "Sonucu doğruladım, tekrar etme",
+                        "Result verified, skip replay",
                       )}
                     </button>
                   </>
@@ -237,6 +286,22 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
                 </option>
               ))}
             </select>
+            {s.action === "openPage" && (
+              <label>
+                {t(
+                  "HTTPS adresi · gizli veri veya sorgu girme",
+                  "HTTPS URL · omit secrets and query strings",
+                )}
+                <input
+                  type="url"
+                  autoComplete="off"
+                  maxLength={140}
+                  disabled={blocked}
+                  value={s.prompt}
+                  onChange={(e) => change({ prompt: e.target.value })}
+                />
+              </label>
+            )}
             {s.action === "question" ? (
               <input
                 aria-label={t("Soru", "Question") + n}
@@ -295,7 +360,7 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
       {name.trim() && !valid.success && (
         <small>
           {t(
-            "Soru metnini ve koşulların sırasını kontrol et.",
+            "Soru, HTTPS adresi ve koşul sırasını kontrol et.",
             "Check question text and branch order.",
           )}
         </small>

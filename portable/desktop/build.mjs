@@ -75,6 +75,7 @@ if (process.argv.includes("--test")) {
   const resources = [
     resolve("extension"),
     resolve("runtime/office.py"),
+    resolve("portable/desktop/organize.py"),
     resolve("portable/desktop/office_cli.py"),
     resolve("portable/desktop/requirements.txt"),
     join(tools, "talon-action"),
@@ -83,8 +84,16 @@ if (process.argv.includes("--test")) {
     resolve("runtime/LICENSE-whisper.cpp"),
   ];
   if (mac)
-    resources.push(join(tools, "talon-ocr"), join(tools, "talon-access"));
-  else resources.push(resolve("portable/desktop/access.py"));
+    resources.push(
+      join(tools, "talon-ocr"),
+      join(tools, "talon-access"),
+      join(tools, "talon-system"),
+    );
+  else
+    resources.push(
+      resolve("portable/desktop/access.py"),
+      resolve("portable/desktop/system.py"),
+    );
   const [out] = await packager({
     dir,
     name: "Talon",
@@ -96,6 +105,7 @@ if (process.argv.includes("--test")) {
     overwrite: true,
     extraResource: resources,
     extendInfo: {
+      NSCameraUsageDescription: "Check the camera locally when requested.",
       NSMicrophoneUsageDescription: "Transcribe a voice command on this Mac.",
       NSScreenCaptureUsageDescription: "Read text from one screen on this Mac.",
     },

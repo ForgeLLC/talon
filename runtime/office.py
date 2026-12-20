@@ -36,6 +36,8 @@ def attrs(p):
 
 
 def offline(p):
+    if os.name != "nt":
+        return bool(getattr(p.lstat(), "st_flags", 0) & getattr(stat, "SF_DATALESS", 0x40000000))
     return bool(attrs(p) & (0x1000 | 0x40000 | 0x400000))
 
 
@@ -327,7 +329,9 @@ def files(op, p, q, arg, out, base):
     arr = items(p) if p.is_dir() else [p]
     if op == 65 and os.name != "nt":
         info = [f.stat() for f in arr]
-        return [f"{sum(i.st_size for i in info)} B · logical", f"{sum(i.st_blocks * 512 for i in info)} B · allocated"]
+        remote = [f for f in arr if offline(f)]
+        status = f"{sum(f.stat().st_size for f in remote)} B · dataless" if hasattr(info[0] if info else p.stat(), "st_flags") else "Cloud status unknown"
+        return [f"{sum(i.st_size for i in info)} B · logical", f"{sum(i.st_blocks * 512 for i in info)} B · allocated", status, *map(str,remote)]
     if op == 65:
         rows = [f for f in arr if offline(f)]
         return [
@@ -694,6 +698,60 @@ def fields(arg):
     return pairs
 
 
+def writer_contents(path, doc, headings, links):
+    import tempfile
+    import zipfile
+    from lxml import etree
+    from pypdf import PdfReader
+
+    binary = next((p for p in ("/Applications/LibreOffice.app/Contents/MacOS/soffice",
+                               "/usr/bin/libreoffice", "/usr/bin/soffice") if os.access(p, os.X_OK)), None)
+    require(binary, "LibreOffice Writer gerekli / Install LibreOffice Writer.")
+    require(0 < len(headings) == len(links) <= 500, "Heading 1–3 ve yeni bir içindekiler alanı gerekli.")
+    with zipfile.ZipFile(path) as package:
+        for name in package.namelist():
+            require(not name.lower().endswith((".bin", ".vba")) and "embeddings/" not in name)
+            if name.endswith((".rels", ".xml")):
+                root = etree.fromstring(package.read(name), etree.XMLParser(resolve_entities=False, no_network=True))
+                require(not root.xpath('//*[@TargetMode="External"] | //*[local-name()="fldSimple"]'))
+                for field in root.xpath('//*[local-name()="instrText"]'):
+                    require(re.match(r"^\s*(TOC|PAGE|NUMPAGES)\b", field.text or "", re.I))
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        folder = Path(tmp)
+        profile = (folder / "writer").as_uri()
+        current = []
+        for _ in range(4):
+            pdf = folder / "belge.pdf"
+            pdf.unlink(missing_ok=True)
+            subprocess.run([binary, "-env:UserInstallation=" + profile, "--headless", "--norestore",
+                            "--convert-to", "pdf:writer_pdf_Export", "--outdir", tmp, str(path)],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=25, check=True)
+            with pdf.open("rb") as stream:
+                reader = PdfReader(stream)
+                def flatten(outline):
+                    for item in outline:
+                        if isinstance(item, list):
+                            yield from flatten(item)
+                        else:
+                            yield item
+                pages = []
+                for entry in flatten(reader.outline):
+                    if len(pages) < len(headings) and entry.title.strip() == headings[len(pages)].text.strip():
+                        number = reader.get_destination_page_number(entry)
+                        require(number is not None and 0 <= number < len(reader.pages))
+                        pages.append(number + 1)
+                require(len(pages) == len(headings), "PDF başlıkları doğrulanamadı.")
+            if pages == current:
+                pdf.replace(path.with_suffix(".pdf"))
+                return
+            for link, heading, page in zip(links, headings, pages):
+                link.text = f"{heading.text}   ·   {page}"
+            doc.save(path)
+            current = pages
+        require(False, "Sayfa yerleşimi sabitlenmedi.")
+
+
 def refresh_contents(path):
     import winreg
 
@@ -945,6 +1003,7 @@ def word(op, p, q, arg, out):
             doc.paragraphs[int(k) - 1].style = v
             count += 1
     elif op == 74:
+        links = []
         first = doc.paragraphs[0] if doc.paragraphs else doc.add_paragraph()
         existing = [
             x for x in doc.element.xpath(".//w:instrText") if "TOC " in str(x.text)
@@ -1016,6 +1075,7 @@ def word(op, p, q, arg, out):
                 run = elm("r")
                 text = elm("t")
                 text.text = par.text
+                links.append(text)
                 run.append(text)
                 link.append(run)
                 if i:
@@ -1026,6 +1086,11 @@ def word(op, p, q, arg, out):
                 a.add_run("İçindekiler için başlık stillerini uygulayın.")
             a.add_run()._r.append(elm("fldChar", fldCharType="end"))
         doc.save(out / "belge.docx")
+        if os.name != "nt":
+            if arg.casefold() == "libreoffice":
+                writer_contents(out / "belge.docx", doc, headings, links)
+                return [f"{len(headings)} · LibreOffice Writer · DOCX + PDF", *notices]
+            return [f"{len(headings)} · DOCX · LibreOffice Writer → Tools → Update → All Indexes", *notices]
         if arg.casefold() == "word":
             refresh_contents(out / "belge.docx")
             return [

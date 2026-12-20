@@ -3,9 +3,13 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { writeFile, readFile, rename, rm } from "node:fs/promises";
 import { z } from "zod";
-let browser, overlay;
+import { address, pageTool } from "./browser-page.mjs";
+const windows = new Map();
+let selected, overlay;
 export function closeTools() {
-  if (browser && !browser.isDestroyed()) browser.destroy();
+  for (const w of windows.values()) if (!w.isDestroyed()) w.destroy();
+  windows.clear();
+  selected = undefined;
   if (overlay && !overlay.isDestroyed()) overlay.destroy();
 }
 const history = z
@@ -17,16 +21,6 @@ const history = z
     }),
   )
   .max(50);
-function address(input) {
-  try {
-    const url = new URL(input);
-    return url.protocol === "https:" && !url.username && !url.password
-      ? url.href
-      : null;
-  } catch {
-    return null;
-  }
-}
 export async function tools(req, { win, signal, home, choose, confirm, fail }) {
   if (req.type === "history" || req.type === "log") {
     const file = join(home, "local-commands.json");
@@ -127,35 +121,58 @@ export async function tools(req, { win, signal, home, choose, confirm, fail }) {
       throw e;
     }
   }
+  if (req.type !== "browser") fail("invalid");
+  if (req.action === "list")
+    return JSON.stringify(
+      [...windows]
+        .filter(([, w]) => !w.isDestroyed())
+        .map(([id, w]) => ({
+          id,
+          title: w.webContents.getTitle().slice(0, 120),
+          origin: address(w.webContents.getURL())
+            ? new URL(w.webContents.getURL()).origin
+            : "",
+          active: id === selected,
+        })),
+    );
   if (req.action === "open") {
+    if (windows.size >= 8) fail("browser");
     const url = address(req.text);
     if (!url) fail("invalid");
     await confirm(
       choose("Ayrı tarayıcıda aç?", "Open in isolated browser?") + "\n" + url,
     );
     signal.throwIfAborted();
-    if (!browser || browser.isDestroyed()) {
-      const ses = session.fromPartition("talon-" + randomUUID());
-      ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-      ses.setPermissionCheckHandler(() => false);
-      ses.on("will-download", (e) => e.preventDefault());
-      ses.webRequest.onBeforeRequest((details, cb) =>
-        cb({ cancel: !address(details.url) }),
-      );
-      browser = new BrowserWindow({
-        width: 1040,
-        height: 740,
-        autoHideMenuBar: true,
-        webPreferences: {
-          sandbox: true,
-          webSecurity: true,
-          contextIsolation: true,
-          nodeIntegration: false,
-          session: ses,
-        },
-      });
-      browser.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
-    }
+    const id = randomUUID();
+    const ses = session.fromPartition("talon-" + randomUUID());
+    ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+    ses.setPermissionCheckHandler(() => false);
+    ses.on("will-download", (e) => e.preventDefault());
+    ses.webRequest.onBeforeRequest((details, cb) =>
+      cb({ cancel: !address(details.url) }),
+    );
+    const browser = new BrowserWindow({
+      width: 1040,
+      height: 740,
+      autoHideMenuBar: true,
+      webPreferences: {
+        sandbox: true,
+        webSecurity: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        session: ses,
+      },
+    });
+    browser.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    windows.set(id, browser);
+    selected = id;
+    browser.on("focus", () => {
+      if (windows.has(id)) selected = id;
+    });
+    browser.on("closed", () => {
+      windows.delete(id);
+      if (selected === id) selected = undefined;
+    });
     const wc = browser.webContents,
       stop = () => {
         if (!wc.isDestroyed()) wc.stop();
@@ -165,11 +182,23 @@ export async function tools(req, { win, signal, home, choose, confirm, fail }) {
       await wc.loadURL(url);
       signal.throwIfAborted();
       return wc.getURL();
+    } catch (e) {
+      if (!browser.isDestroyed()) browser.destroy();
+      throw e;
     } finally {
       signal.removeEventListener("abort", stop);
     }
   }
+  const current = req.id ?? selected;
+  const browser = windows.get(current);
   if (!browser || browser.isDestroyed()) fail("browser");
+  if (req.action === "select") {
+    selected = current;
+    browser.show();
+    browser.focus();
+    return browser.webContents.getURL();
+  }
+  if (current !== selected) fail("browser");
   const wc = browser.webContents;
   if (req.action === "close") {
     browser.destroy();
@@ -181,24 +210,48 @@ export async function tools(req, { win, signal, home, choose, confirm, fail }) {
     browser.show();
     return wc.getURL();
   }
-  if (req.action === "read") {
-    const url = wc.getURL();
-    await confirm(
-      choose("Sayfa metnini Talon’a al?", "Read page text into Talon?") +
-        "\n" +
-        url,
-    );
-    signal.throwIfAborted();
-    if (wc.getURL() !== url) fail("browser");
-    const text = await wc.executeJavaScriptInIsolatedWorld(1001, [
-      { code: "document.body.innerText.slice(0, 16000)" },
-    ]);
-    if (wc.getURL() !== url) fail("browser");
-    return url + "\n\n" + text;
+
+  if (req.action === "reload") {
+    wc.reload();
+    return choose("Yenileme istendi.", "Reload requested.");
   }
-  const nav = wc.navigationHistory;
-  if (req.action === "back" && nav.canGoBack()) nav.goBack();
-  else if (req.action === "forward" && nav.canGoForward()) nav.goForward();
-  else fail("browser");
-  return choose("Gezinme istendi.", "Navigation requested.");
+  if (["zoomIn", "zoomOut", "reset"].includes(req.action)) {
+    const next =
+      req.action === "reset"
+        ? 1
+        : Math.max(
+            0.5,
+            Math.min(
+              2,
+              wc.getZoomFactor() + (req.action === "zoomIn" ? 0.1 : -0.1),
+            ),
+          );
+    wc.setZoomFactor(next);
+    return Math.round(wc.getZoomFactor() * 100) + "%";
+  }
+  if (["back", "forward"].includes(req.action)) {
+    const nav = wc.navigationHistory;
+    if (req.action === "back" && nav.canGoBack()) nav.goBack();
+    else if (req.action === "forward" && nav.canGoForward()) nav.goForward();
+    else fail("browser");
+    return choose("Gezinme istendi.", "Navigation requested.");
+  }
+  let stable = true;
+  const changed = () => {
+    stable = false;
+  };
+  wc.on("did-start-navigation", changed);
+  try {
+    return await pageTool(req, {
+      wc,
+      signal,
+      choose,
+      confirm,
+      fail,
+      alive: () =>
+        stable && current === selected && windows.get(current) === browser,
+    });
+  } finally {
+    if (!wc.isDestroyed()) wc.off("did-start-navigation", changed);
+  }
 }

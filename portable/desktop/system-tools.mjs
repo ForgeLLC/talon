@@ -1,0 +1,664 @@
+import { randomUUID, createHash } from "node:crypto";
+import { join, basename, extname } from "node:path";
+import {
+  readFile,
+  writeFile,
+  rename,
+  readdir,
+  lstat,
+  statfs,
+} from "node:fs/promises";
+import { homedir, totalmem, freemem, cpus } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
+import { dialog, shell } from "electron";
+import { z } from "zod";
+import { systemView, aliasName } from "./system";
+const mac = process.platform === "darwin";
+const roots = mac
+  ? ["/Applications", "/System/Applications", "/System/Applications/Utilities"]
+  : ["/usr/share/applications", "/usr/local/share/applications"];
+const fold = (name) =>
+  name.normalize().trim().toLowerCase().replaceAll("i̇", "i");
+const validAlias = aliasName.refine(
+  (name) =>
+    !/(^| )(open|aç|açma|sonra|then|önce|first|stop|dur|cancel|iptal|sil|delete|gönder|send|sistem|system|belge|document|editor|calculator|bekle|wait)( |$)/u.test(
+      fold(name),
+    ) &&
+    ![
+      "metin editörü",
+      "hesap makinesi",
+      "show system info",
+      "sistem bilgilerini göster",
+    ].includes(fold(name)),
+);
+const records = z
+  .array(
+    z.strictObject({
+      name: validAlias,
+      path: z.string().max(900),
+      stamp: z.string().regex(/^[a-f0-9]{64}$/),
+    }),
+  )
+  .max(48);
+async function aliases(home) {
+  const path = join(home, "app-aliases.json");
+  try {
+    const info = await lstat(path);
+    if (!info.isFile() || info.size > 128000) throw Error("invalid");
+    return records.parse(JSON.parse(await readFile(path, "utf8")));
+  } catch (e) {
+    if (e.code === "ENOENT") return [];
+    throw e;
+  }
+}
+async function saveAliases(home, rows) {
+  const path = join(home, "app-aliases.json"),
+    tmp = path + "." + randomUUID();
+  await writeFile(tmp, JSON.stringify(records.parse(rows)), {
+    flag: "wx",
+    mode: 0o600,
+  });
+  await rename(tmp, path);
+}
+async function stamp(path) {
+  const name = basename(path);
+  if (
+    !valid(name) ||
+    name.startsWith(".") ||
+    !name.endsWith(mac ? ".app" : ".desktop") ||
+    !roots.some((root) => join(root, name) === path)
+  )
+    throw Error("stale");
+  const meta = await lstat(path, { bigint: true });
+  if (mac ? !meta.isDirectory() : !meta.isFile()) throw Error("stale");
+  const check = mac ? join(path, "Contents", "Info.plist") : path;
+  if (mac && !(await lstat(join(path, "Contents"))).isDirectory())
+    throw Error("stale");
+  const info = await lstat(check);
+  if (!info.isFile() || info.size > 2097152) throw Error("stale");
+  return createHash("sha256")
+    .update([meta.dev, meta.ino, meta.mtimeNs].join(":"))
+    .update(await readFile(check))
+    .digest("hex");
+}
+export async function launchAlias(
+  req,
+  { home, signal, choose, fail, confirm, native },
+) {
+  const command = fold(req.text).replace(/[.!?]+$/u, "");
+  const name = command.startsWith("open ")
+    ? command.slice(5)
+    : command.endsWith(" aç")
+      ? command.slice(0, -3)
+      : command;
+  if (!validAlias.safeParse(name).success) fail("commands");
+  const matches = (await aliases(home)).filter((r) => fold(r.name) === name);
+  if (matches.length !== 1) fail("commands");
+  const item = matches[0];
+  const verify = async () => {
+    if ((await stamp(item.path).catch(() => null)) !== item.stamp)
+      fail("stale");
+    signal.throwIfAborted();
+  };
+  await verify();
+  const detail = item.name + " → " + item.path;
+  if (req.preview) return choose("Önizleme · ", "Preview · ") + detail;
+  await confirm(
+    choose("Kayıtlı uygulamayı aç?", "Open saved application?") + "\n" + detail,
+  );
+  const latest = (await aliases(home)).filter((r) => fold(r.name) === name);
+  if (
+    latest.length !== 1 ||
+    latest[0].path !== item.path ||
+    latest[0].stamp !== item.stamp
+  )
+    fail("stale");
+  await verify();
+  await native(
+    mac ? "/usr/bin/open" : "/usr/bin/gio",
+    mac ? [item.path] : ["launch", item.path],
+    Buffer.alloc(0),
+    signal,
+  );
+  return choose("Açma isteği iletildi.", "Launch requested.");
+}
+const entries = new Map();
+export function clearSystem() {
+  entries.clear();
+}
+const valid = (value) =>
+  typeof value === "string" &&
+  value.length <= 600 &&
+  !/[\p{Cc}\p{Cf}]/u.test(value);
+const target = z.strictObject({
+  token: z.string().max(30),
+  pid: z.number().int(),
+  app: z.string().max(160),
+  title: z.string().max(320),
+  x: z.number().int(),
+  y: z.number().int(),
+  width: z.number().int(),
+  height: z.number().int(),
+});
+export function placement(area, action, scale) {
+  const half = Math.floor(area.width / 2);
+  const rect = { ...area };
+  if (action === "left" || action === "right") {
+    rect.width = half;
+    if (action === "right") rect.x += area.width - half;
+  } else if (action === "center") {
+    rect.x += Math.round(area.width * 0.1);
+    rect.y += Math.round(area.height * 0.1);
+    rect.width = Math.round(area.width * 0.8);
+    rect.height = Math.round(area.height * 0.8);
+  }
+  return Object.fromEntries(
+    Object.entries(rect).map(([key, value]) => [
+      key,
+      Math.round(value * scale),
+    ]),
+  );
+}
+export function devices(raw, kind) {
+  return JSON.parse(raw)
+    .slice(0, 60)
+    .flatMap((s) => {
+      const label =
+        kind === "sink"
+          ? s.description || s.name
+          : s.properties?.["application.name"];
+      if (!valid(label) || !Number.isSafeInteger(s.index) || s.index < 0)
+        return [];
+      const values = Object.values(s.volume || {}).map((v) => v.value);
+      if (!values.length || !values.every(Number.isFinite)) return [];
+      return [
+        {
+          key: JSON.stringify([
+            s.index,
+            s.name,
+            label,
+            s.properties?.["application.process.id"],
+            s.properties?.["object.serial"],
+          ]),
+          name: label,
+          index: s.index,
+          kind,
+          level: Math.round((Math.max(...values) * 100) / 65536),
+          sink: s.sink,
+        },
+      ];
+    });
+}
+export async function systemTool(
+  req,
+  { win, signal, choose, fail, confirm, native, screen, home },
+) {
+  const run = (command, ...args) =>
+    native(
+      mac && command === "ps"
+        ? "/bin/ps"
+        : mac && command === "diskutil"
+          ? "/usr/sbin/diskutil"
+          : "/usr/bin/" + command,
+      args,
+      Buffer.alloc(0),
+      signal,
+    );
+  const { action } = req;
+  const list = [],
+    info = (name) => add("info", name);
+  function add(kind, name, data) {
+    if (!valid(name) || list.length >= 150) return;
+    const id = randomUUID();
+    if (data) entries.set(id, { kind, name, data, until: Date.now() + 60000 });
+    list.push({ kind, name, id, level: data?.level });
+  }
+  const view = (message = "") =>
+    JSON.stringify(systemView.parse({ message, items: list }));
+  const done = () => view(choose("İşlem doğrulandı.", "Action verified."));
+  const accepted = () =>
+    view(
+      choose(
+        "İstek iletildi. Sonucu kontrol et.",
+        "Request submitted. Check the result.",
+      ),
+    );
+  const find = (id, kind) => {
+    const item = entries.get(id);
+    if (!item || item.until < Date.now() || (kind && item.kind !== kind))
+      fail("stale");
+    return item;
+  };
+  const ask = async (message) => {
+    await confirm(message);
+    signal.throwIfAborted();
+  };
+  const windowCall = (params) =>
+    native(
+      mac ? join(process.resourcesPath, "talon-system") : "/usr/bin/python3",
+      mac ? [] : ["-I", join(process.resourcesPath, "system.py")],
+      Buffer.from(JSON.stringify(params)),
+      signal,
+    );
+  const outputs = async () =>
+    z
+      .array(
+        z.strictObject({
+          name: z.string().max(200),
+          id: z.string().max(512),
+          selected: z.boolean(),
+        }),
+      )
+      .max(100)
+      .parse(JSON.parse(await windowCall({ action: "outputs" })));
+  if (action === "selectOutput") {
+    const item = find(req.id, "device");
+    await ask(
+      choose(
+        "Sistem ses çıkışını değiştir?",
+        "Change default system audio output?",
+      ) +
+        "\n" +
+        item.name,
+    );
+    const now = await outputs();
+    if (!now.some((d) => d.id === item.data.id && d.name === item.data.name))
+      fail("stale");
+    find(req.id, "device");
+    clearSystem();
+    await windowCall({ action: "selectOutput", device: item.data.id });
+    await delay(300, undefined, { signal });
+    if (!(await outputs()).some((d) => d.id === item.data.id && d.selected))
+      fail("verify");
+    return done();
+  }
+  const getAudio = async () => {
+    if (mac) {
+      const opts = await outputs();
+      const level = Number(
+        await run(
+          "osascript",
+          "-e",
+          "output volume of (get volume settings)",
+        ).catch(() => "NaN"),
+      );
+      return opts.map((s) => ({
+        kind: s.selected && Number.isFinite(level) ? "sink" : "device",
+        id: s.id,
+        key: s.id,
+        name: s.name,
+        level: s.selected && Number.isFinite(level) ? level : undefined,
+      }));
+    }
+    return [
+      ...devices(await run("pactl", "-f", "json", "list", "sinks"), "sink"),
+      ...devices(
+        await run("pactl", "-f", "json", "list", "sink-inputs"),
+        "stream",
+      ),
+    ];
+  };
+  const queue = async () =>
+    (await run("lpstat", "-W", "not-completed", "-o"))
+      .split("\n")
+      .filter(valid)
+      .filter((line) => /^[\w.-]+-\d+\s/.test(line));
+  if (
+    ["focus", "minimize", "left", "right", "center", "full"].includes(action)
+  ) {
+    const item = find(req.id, "window");
+    const moving = !["focus", "minimize"].includes(action);
+    const d =
+      req.display === undefined
+        ? screen.getDisplayMatching(win.getBounds())
+        : screen.getAllDisplays().find((d) => d.id === req.display);
+    if (!d) fail("screen");
+    const bounds = moving
+      ? placement(d.workArea, action, mac ? 1 : d.scaleFactor)
+      : undefined;
+    await ask(
+      action +
+        " · " +
+        item.name +
+        (moving
+          ? "\n" +
+            (d.label || d.id) +
+            " · " +
+            bounds.width +
+            " × " +
+            bounds.height
+          : ""),
+    );
+    find(req.id, "window");
+    clearSystem();
+    const reply = await windowCall({
+      action: moving ? "place" : action,
+      target: item.data,
+      bounds,
+    });
+    if (reply !== "ok") fail("stale");
+    return done();
+  }
+  if (action === "volume" || action === "route") {
+    const item = find(req.id);
+    if (!["stream", "sink"].includes(item.kind)) fail("invalid");
+    const routing = action === "route",
+      out = routing ? find(req.output, "sink") : undefined;
+    if (routing ? item.kind !== "stream" || mac : req.level === undefined)
+      fail("invalid");
+    await ask(item.name + " → " + (routing ? out.name : req.level + "%"));
+    const current = await getAudio();
+    if (
+      !current.find((s) => s.key === item.data.key) ||
+      (out && !current.find((s) => s.key === out.data.key))
+    )
+      fail("stale");
+    find(req.id);
+    clearSystem();
+    if (routing)
+      await run(
+        "pactl",
+        "move-sink-input",
+        String(item.data.index),
+        String(out.data.index),
+      );
+    else if (mac)
+      await run("osascript", "-e", "set volume output volume " + req.level);
+    else
+      await run(
+        "pactl",
+        item.kind === "sink" ? "set-sink-volume" : "set-sink-input-volume",
+        String(item.data.index),
+        req.level + "%",
+      );
+    await delay(180, undefined, { signal });
+    const after = (await getAudio()).find((s) => s.key === item.data.key);
+    if (
+      !after ||
+      (routing
+        ? after.sink !== out.data.index
+        : Math.abs(after.level - req.level) > 1)
+    )
+      fail("verify");
+    return done();
+  }
+  if (action === "retry") {
+    const item = find(req.id, "job");
+    await ask(
+      choose("Bekletilen işi sürdür?", "Resume the held print job?") +
+        "\n" +
+        item.name,
+    );
+    if (!(await queue()).includes(item.data.line)) fail("stale");
+    find(req.id, "job");
+    clearSystem();
+    await run("lp", "-i", item.data.line.split(/\s/)[0], "-H", "resume");
+    return accepted();
+  }
+  if (action === "setAlias" || action === "removeAlias") {
+    const set = action === "setAlias",
+      item = find(req.id, set ? "app" : "alias");
+    const rows = await aliases(home);
+    if (set) {
+      const name = validAlias.safeParse(req.alias);
+      if (
+        !name.success ||
+        rows.length >= 48 ||
+        rows.some((r) => fold(r.name) === fold(name.data))
+      )
+        fail("alias");
+      const st = await lstat(item.data.path);
+      if (st.ino !== item.data.ino || st.mtimeMs !== item.data.time)
+        fail("stale");
+      const hash = await stamp(item.data.path);
+      await ask(
+        choose("Bu takma adı kaydet?", "Save this alias?") +
+          "\n" +
+          name.data +
+          " → " +
+          item.data.path,
+      );
+      if (hash !== (await stamp(item.data.path))) fail("stale");
+      rows.push({ name: name.data, path: item.data.path, stamp: hash });
+    } else {
+      const i = rows.findIndex(
+        (r) =>
+          r.name === item.data.name &&
+          r.path === item.data.path &&
+          r.stamp === item.data.stamp,
+      );
+      if (i < 0) fail("stale");
+      await ask(
+        choose("Takma adı kaldır?", "Remove alias?") + "\n" + item.name,
+      );
+      rows.splice(i, 1);
+    }
+    find(req.id);
+    signal.throwIfAborted();
+    clearSystem();
+    await saveAliases(home, rows);
+    return done();
+  }
+  if (action === "launch") {
+    const item = find(req.id, "app");
+    await ask(
+      choose("Uygulamayı aç?", "Open application?") + "\n" + item.data.path,
+    );
+    const st = await lstat(item.data.path);
+    if (st.ino !== item.data.ino || st.mtimeMs !== item.data.time)
+      fail("stale");
+    find(req.id, "app");
+    clearSystem();
+    if (mac) await run("open", item.data.path);
+    else await run("gio", "launch", item.data.path);
+    return accepted();
+  }
+  clearSystem();
+  if (action === "open") {
+    const pick = await dialog.showOpenDialog(win, { properties: ["openFile"] });
+    if (pick.canceled) fail("cancelled");
+    const path = pick.filePaths[0];
+    if (
+      !/^\.(pdf|txt|md|csv|png|jpe?g|webp|docx|xlsx|pptx|wav|mp3|mp4)$/i.test(
+        extname(path),
+      ) ||
+      !(await lstat(path)).isFile()
+    )
+      fail("invalid");
+    await ask(
+      choose("Varsayılan uygulamayla aç?", "Open with default application?") +
+        "\n" +
+        path,
+    );
+    if (await shell.openPath(path)) fail("open");
+    return accepted();
+  }
+  if (action === "settings") {
+    const option = req.panel ?? "main";
+    const panel = {
+      main: "",
+      bluetooth: "com.apple.BluetoothSettings",
+      display: "com.apple.Displays-Settings.extension",
+      sound: "com.apple.Sound-Settings.extension",
+      network: "com.apple.Network-Settings.extension",
+      keyboard: "com.apple.Keyboard-Settings.extension",
+      printers: "com.apple.Print-Scan-Settings.extension",
+    }[option];
+    await ask(
+      choose("Sistem ayarlarını aç?", "Open system settings?") + " · " + option,
+    );
+    if (mac) await run("open", "x-apple.systempreferences:" + panel);
+    else {
+      const kde = {
+        main: "",
+        bluetooth: "kcm_bluetooth",
+        display: "kcm_kscreen",
+        sound: "kcm_pulseaudio",
+        network: "kcm_networkmanagement",
+        keyboard: "kcm_keyboard",
+        printers: "kcm_printer_manager",
+      }[option];
+      const plasma = /kde/i.test(process.env.XDG_CURRENT_DESKTOP || "");
+      const sub = plasma ? kde : option === "main" ? "" : option;
+      await run(
+        plasma ? "systemsettings" : "gnome-control-center",
+        ...(sub ? [sub] : []),
+      );
+    }
+    return accepted();
+  }
+  await ask(
+    choose(
+      "Bu yerel sistem bilgilerini göster?",
+      "Show local system information?",
+    ) +
+      " · " +
+      action,
+  );
+  if (action === "aliases")
+    for (const r of await aliases(home))
+      add("alias", r.name + " → " + basename(r.path), r);
+  if (action === "windows") {
+    const rows = target
+      .array()
+      .max(100)
+      .parse(JSON.parse(await windowCall({ action: "list" })));
+    for (const r of rows)
+      if (r.pid !== process.pid && r.app !== "Talon")
+        add(
+          "window",
+          r.app + " · " + r.title + " · " + r.width + "×" + r.height,
+          r,
+        );
+  }
+  if (action === "audio")
+    for (const s of await getAudio())
+      add(
+        s.kind,
+        s.name + (s.level === undefined ? "" : " · " + s.level + "%"),
+        s,
+      );
+  if (action === "printers" || action === "readiness") {
+    try {
+      for (const line of (await run("lpstat", "-p", "-d")).split("\n"))
+        if (line) info(line);
+      for (const line of await queue()) add("job", line, { line });
+      if (action === "printers") {
+        const options = await run("lpoptions").catch(() => "");
+        for (const option of options.match(
+          /(?:^|\s)(?:copies|media|PageSize|ColorModel|print-color-mode|sides|printer-state|printer-is-accepting-jobs)=[^\s]+/gi,
+        ) || [])
+          info(option.trim());
+        const details = await run("lpoptions", "-l").catch(() => "");
+        for (const line of details
+          .split("\n")
+          .filter((v) =>
+            /^(PageSize|ColorModel|Duplex|OutputMode)\//i.test(v),
+          )) {
+          const current = line.match(/\*([^\s]+)/);
+          if (current) info(line.split("/")[0] + " · " + current[1]);
+        }
+      }
+    } catch {
+      if (action === "printers") fail("printers");
+      info(choose("Yazıcı kuyruğu sorgulanamadı.", "Print queue unavailable."));
+    }
+    if (action === "readiness") {
+      info(
+        choose(
+          "Kaydedilmemiş belgeler ve aktarımlar otomatik doğrulanamaz. Yeniden başlatma yapılmaz.",
+          "Unsaved documents and transfers require manual review. No reboot is triggered.",
+        ),
+      );
+      for (const value of (await run("ps", "-A", "-o", "comm="))
+        .split("\n")
+        .map(basenameSafe)
+        .filter((v) =>
+          /ffmpeg|rsync|scp|curl|wget|backup|libreoffice|soffice|pages|numbers|keynote/i.test(
+            v,
+          ),
+        ))
+        info(value);
+    }
+  }
+  if (action === "apps" || action === "startup") {
+    const apps = action === "apps";
+    const paths = apps
+      ? roots
+      : mac
+        ? ["/Library/LaunchAgents", join(homedir(), "Library/LaunchAgents")]
+        : ["/etc/xdg/autostart", join(homedir(), ".config/autostart")];
+    for (const dir of paths) {
+      for (const file of (await readdir(dir).catch(() => [])).sort()) {
+        if (list.length >= 150) break;
+        if (
+          !valid(file) ||
+          file.startsWith(".") ||
+          !file.endsWith(mac ? (apps ? ".app" : ".plist") : ".desktop")
+        )
+          continue;
+        const path = join(dir, file),
+          st = await lstat(path).catch(() => null);
+        if (
+          !st ||
+          st.isSymbolicLink() ||
+          !(mac && apps ? st.isDirectory() : st.isFile())
+        )
+          continue;
+        if (apps) add("app", file, { path, ino: st.ino, time: st.mtimeMs });
+        else info(file);
+      }
+    }
+  }
+  if (action === "resources") {
+    info(
+      cpus().length +
+        " CPU · " +
+        Math.round(freemem() / 1048576) +
+        " / " +
+        Math.round(totalmem() / 1048576) +
+        " MiB",
+    );
+    const rows = (await run("ps", "-A", "-o", "pid=,pcpu=,rss=,comm="))
+      .split("\n")
+      .map((s) => s.trim().match(/^(\d+)\s+([0-9.,]+)\s+(\d+)\s+(.+)$/))
+      .filter(Boolean);
+    for (const r of rows
+      .sort((a, b) => parseFloat(b[2]) - parseFloat(a[2]))
+      .slice(0, 30))
+      info(
+        basenameSafe(r[4]) +
+          " · PID " +
+          r[1] +
+          " · " +
+          r[2] +
+          "% CPU · " +
+          Math.round(Number(r[3]) / 1024) +
+          " MiB",
+      );
+  }
+  if (action === "devices") {
+    for (const line of (mac
+      ? await run("diskutil", "list", "external")
+      : await run("lsblk", "-o", "NAME,SIZE,TYPE,TRAN,RM,MOUNTPOINT")
+    ).split("\n"))
+      info(line);
+  }
+  if (action === "disks") {
+    for (const dir of ["/", homedir()]) {
+      const stat = await statfs(dir);
+      info(
+        (dir === "/" ? "/" : "~") +
+          " · " +
+          Math.round((stat.bavail * stat.bsize) / 1073741824) +
+          " / " +
+          Math.round((stat.blocks * stat.bsize) / 1073741824) +
+          " GiB",
+      );
+    }
+  }
+  return view(
+    list.length ? String(list.length) : choose("Kayıt yok.", "No entries."),
+  );
+}
+const basenameSafe = (value) => basename(value.trim());

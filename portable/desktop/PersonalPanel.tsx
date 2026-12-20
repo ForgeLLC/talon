@@ -11,6 +11,7 @@ export function PersonalPanel({ tr, busy, text, write }: Props) {
   const [items, setItems] = useState<z.infer<typeof notes>>([]),
     [id, edit] = useState<string>(),
     [value, set] = useState(""),
+    [localModel, setModel] = useState(""),
     [output, show] = useState(""),
     [pending, wait] = useState(false);
   const t = (a: string, b: string) => (tr ? a : b);
@@ -19,6 +20,15 @@ export function PersonalPanel({ tr, busy, text, write }: Props) {
     try {
       const r = await window.talon.request(req);
       if (!r.ok || typeof r.value !== "string") {
+        if (["load", "unload", "resident", "power"].includes(req.action)) {
+          show(
+            t(
+              "İşlem iptal edildi veya doğrulanamadı. Ollama durumunu kontrol et.",
+              "Cancelled or unverified. Check Ollama status.",
+            ),
+          );
+          return;
+        }
         show(
           !r.ok && r.error === "keyring"
             ? t(
@@ -29,7 +39,16 @@ export function PersonalPanel({ tr, busy, text, write }: Props) {
         );
         return;
       }
-      if (req.action === "discover" || req.action === "diagnose") {
+      if (
+        [
+          "discover",
+          "diagnose",
+          "load",
+          "unload",
+          "resident",
+          "power",
+        ].includes(req.action)
+      ) {
         show(r.value);
         return;
       }
@@ -54,6 +73,42 @@ export function PersonalPanel({ tr, busy, text, write }: Props) {
         </button>
         <button onClick={() => call({ type: "personal", action: "list" })}>
           {t("Notları göster", "Show notes")}
+        </button>
+      </nav>
+      <label>
+        Ollama · {t("Yerel model adı", "Local model name")}
+        <input
+          value={localModel}
+          maxLength={160}
+          onChange={(e) => setModel(e.target.value)}
+        />
+      </label>
+      <nav>
+        <button onClick={() => call({ type: "personal", action: "power" })}>
+          {t("Pil ve sıcaklık", "Power and thermals")}
+        </button>
+        <button onClick={() => call({ type: "personal", action: "resident" })}>
+          {t("Bellektekiler", "In memory")}
+        </button>
+        <button
+          disabled={!localModel.trim()}
+          onClick={() =>
+            call({ type: "personal", action: "load", model: localModel.trim() })
+          }
+        >
+          {t("10 dk hazır tut", "Keep warm 10 min")}
+        </button>
+        <button
+          disabled={!localModel.trim()}
+          onClick={() =>
+            call({
+              type: "personal",
+              action: "unload",
+              model: localModel.trim(),
+            })
+          }
+        >
+          {t("Bellekten çıkar", "Unload")}
         </button>
       </nav>
       <pre role="status">{output}</pre>

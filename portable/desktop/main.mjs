@@ -1,3 +1,19 @@
+import { residency } from "./residency.mjs";
+import { startTriggers, stopTriggers, triggerTool } from "./triggers.mjs";
+import { receiptFetch, receipts } from "./receipts-store.mjs";
+import { extras, effects } from "./flow";
+import { extraRequest, describe } from "./flow-store.mjs";
+import {
+  deviceTool,
+  clearDevice,
+  allowCamera,
+  lockedWindow,
+  windowSource,
+} from "./browser-device.mjs";
+import { organize, resetPlan } from "./organizer.mjs";
+import { openSpace, switchSpace } from "./spaces-store.mjs";
+import { launchAlias, systemTool, clearSystem } from "./system-tools.mjs";
+import { provider, routeProvider, reserveCall } from "./provider-runtime.mjs";
 import { flow } from "./flow-store.mjs";
 import { speechService } from "./speech-services.mjs";
 import { annotate, clearAnnotation } from "./annotate.mjs";
@@ -10,6 +26,7 @@ import {
   session as browserSession,
   desktopCapturer,
   powerMonitor,
+  safeStorage,
   clipboard,
   shell,
   screen,
@@ -30,8 +47,9 @@ import { profile } from "../../src/profile";
 import { ipc, parseSteps } from "./shared";
 import { z } from "zod";
 app.setName("Talon");
-const home = app.getPath("userData"),
-  model = join(home, "ggml-base.bin"),
+const baseHome = app.getPath("userData"),
+  { space, home } = openSpace(baseHome),
+  model = join(baseHome, "ggml-base.bin"),
   savedModel = join(home, "model.json"),
   prefs = join(home, "preferences.json");
 const index = join(__dirname, "index.html"),
@@ -50,7 +68,15 @@ let paused = false,
   studio,
   writing = false,
   locked = false;
+function startReminders() {
+  if (!smoke && !locked && win && !win.isDestroyed())
+    startTriggers({ home, win, choose });
+}
 function disconnect() {
+  stopTriggers();
+  clearDevice();
+  resetPlan();
+  clearSystem();
   active?.abort();
   cancelChrome();
   clearAnnotation();
@@ -120,7 +146,11 @@ async function install(signal) {
     "https://github.com/ForgeLLC/talon/releases/download/v" +
     app.getVersion() +
     "/ggml-base.bin";
-  const response = await fetch(link, { signal });
+  const response = await receiptFetch(
+    home,
+    studio,
+    "install",
+  )(link, { signal });
   if (!response.ok || !response.body) fail("download");
   const temp = model + process.pid + ".part";
   const hash = createHash("sha256");
@@ -143,7 +173,13 @@ async function install(signal) {
 }
 async function local(req, signal) {
   const offset = req.offset ?? 0;
-  const steps = parseSteps(req.text).slice(offset);
+  let steps;
+  try {
+    steps = parseSteps(req.text).slice(offset);
+  } catch (error) {
+    if (offset || req.checkpoint) throw error;
+    return launchAlias(req, { home, signal, choose, fail, confirm, native });
+  }
   if (req.preview) return choose("Önizleme · ", "Preview · ") + req.text;
   if (steps.some((s) => ["calculator", "editor"].includes(s.action)))
     await confirm(
@@ -164,6 +200,16 @@ async function local(req, signal) {
     signal.throwIfAborted();
     while (paused) {
       await delay(120, undefined, { signal });
+    }
+    if (extras.includes(step.action)) {
+      const request = ipc.parse(extraRequest({ ...step, prompt: "" }));
+      if (req.checkpoint && effects.includes(step.action))
+        await req.checkpoint(offset + results.length, true);
+      signal.throwIfAborted();
+      const output = await run(request, signal);
+      results.push({ summary: describe(request, output) });
+      if (req.checkpoint) await req.checkpoint(offset + results.length, false);
+      continue;
     }
     const job = session(new Set([step.action]), doc);
     const stop = () => job.close();
@@ -190,22 +236,24 @@ async function local(req, signal) {
   }
   return results
     .map((r) =>
-      r.platform
-        ? r.platform +
-          " · " +
-          r.processors +
-          " CPU · " +
-          r.freeMiB +
-          choose(" MiB boş RAM", " MiB free RAM")
-        : r.sha256
-          ? r.lines +
-            choose(" satır · ", " lines · ") +
-            r.bytes +
-            " B · SHA-256 " +
-            r.sha256
-          : r.waited
-            ? r.waited + " ms"
-            : choose("Açma isteği iletildi.", "Launch requested."),
+      r.summary !== undefined
+        ? r.summary
+        : r.platform
+          ? r.platform +
+            " · " +
+            r.processors +
+            " CPU · " +
+            r.freeMiB +
+            choose(" MiB boş RAM", " MiB free RAM")
+          : r.sha256
+            ? r.lines +
+              choose(" satır · ", " lines · ") +
+              r.bytes +
+              " B · SHA-256 " +
+              r.sha256
+            : r.waited
+              ? r.waited + " ms"
+              : choose("Açma isteği iletildi.", "Launch requested."),
     )
     .join("\n");
 }
@@ -214,6 +262,55 @@ import { queue } from "./queue.mjs";
 import { perform } from "./action.mjs";
 import { tools } from "./tools.mjs";
 async function run(req, signal) {
+  const providerCtx = {
+    choose,
+    confirm,
+    fail,
+    signal,
+    studio,
+    home,
+    safeStorage,
+  };
+  if (req.type === "trigger")
+    return triggerTool(req, { home, win, choose, confirm, signal });
+  if (req.type === "receipts") return receipts(home, req);
+  if (req.type === "provider")
+    return provider(req, providerCtx, receiptFetch(home, studio, req.action));
+  if (["chat", "plan", "vision"].includes(req.type))
+    req = await routeProvider(req, providerCtx);
+  signal.throwIfAborted();
+  if (req.type === "browserDevice") {
+    snapshot = undefined;
+    return deviceTool(req, {
+      signal,
+      win,
+      choose,
+      confirm,
+      fail,
+      desktopCapturer,
+    });
+  }
+  if (req.type === "organize")
+    return organize(req, {
+      dialog,
+      win,
+      choose,
+      confirm,
+      signal,
+      fail,
+      native,
+    });
+  if (req.type === "system")
+    return systemTool(req, {
+      home,
+      win,
+      signal,
+      choose,
+      fail,
+      confirm,
+      native,
+      screen,
+    });
   clearAnnotation();
   if (req.type === "annotate")
     return annotate(req, { win, signal, choose, fail });
@@ -227,17 +324,35 @@ async function run(req, signal) {
           signal,
         ),
       signal,
+      run,
     );
   if (req.type === "speechService")
-    return speechService(req, {
+    return speechService(
+      req,
+      {
+        signal,
+        choose,
+        confirm,
+        fail,
+        offline: () => studio.offline,
+      },
+      receiptFetch(home, studio, "speechService"),
+    );
+  if (
+    req.type === "personal" &&
+    ["load", "unload", "resident", "power"].includes(req.action)
+  )
+    return residency(req, { signal, choose, confirm, power: powerMonitor });
+  if (req.type === "personal")
+    return personal(req, {
       signal,
       choose,
       confirm,
       fail,
-      offline: () => studio.offline,
+      home,
+      model,
+      studio,
     });
-  if (req.type === "personal")
-    return personal(req, { signal, choose, confirm, fail, home, studio });
 
   if (req.type === "access")
     return accessTool(req, { signal, win, choose, fail, confirm, native });
@@ -356,6 +471,7 @@ async function run(req, signal) {
     return text || fail("audio");
   }
   if (req.type === "ocr" || req.type === "snapshot") {
+    const lockedTarget = lockedWindow();
     const display =
       req.display === undefined
         ? screen.getDisplayMatching(win.getBounds())
@@ -371,21 +487,19 @@ async function run(req, signal) {
           : "Read one frame of the selected display on this device?",
       ) +
         "\n" +
-        (display.label || display.id),
+        (lockedTarget?.title || display.label || display.id),
     );
     signal.throwIfAborted();
     win.hide();
     try {
       await delay(220, undefined, { signal });
-      const sources = await desktopCapturer.getSources({
-        types: ["screen"],
-        thumbnailSize: { width: 2560, height: 1600 },
+      const src = await windowSource({
+        lockedTarget,
+        display,
+        desktopCapturer,
+        screen,
+        signal,
       });
-      const src =
-        sources.find((s) => s.display_id === String(display.id)) ??
-        (sources.length === 1 && screen.getAllDisplays().length === 1
-          ? sources[0]
-          : null);
       if (!src || src.thumbnail.isEmpty()) fail("screen");
       if (req.type === "snapshot") {
         signal.throwIfAborted();
@@ -431,14 +545,23 @@ async function run(req, signal) {
           : "Send this text to the following endpoint?\n",
       ) +
         p.url +
+        " · " +
+        p.model +
         "\n\n" +
         req.text,
     );
     signal.throwIfAborted();
+    await reserveCall(p, req.type, providerCtx);
+    signal.throwIfAborted();
     const opts = {
       baseURL: p.url,
       apiKey: req.key || "local",
-      fetch: (url, init) => fetch(url, { ...init, redirect: "error" }),
+      fetch: (url, init) =>
+        receiptFetch(
+          home,
+          studio,
+          req.type,
+        )(url, { ...init, redirect: "error" }),
     };
     const llm =
       p.protocol === "anthropic"
@@ -472,7 +595,7 @@ async function run(req, signal) {
       ...(req.type === "plan"
         ? {
             system:
-              "Return only comma separated steps in English from this allowlist: system, calculator, editor, document, wait 500 ms. Up to 12 steps. Return UNSUPPORTED when the task is impossible. Never add actions the user did not request.",
+              "Return only comma separated steps in English from this allowlist: system, calculator, editor, document, wait 500 ms, read screen, list windows, list apps, list audio, list printers, show resources, list disks, read page, list links, inspect form, read table, open bluetooth settings, open display settings, open sound settings, open network settings, open keyboard settings. Up to 12 steps. Return UNSUPPORTED when the task is impossible. Never add actions the user did not request.",
           }
         : {}),
       maxOutputTokens: 2048,
@@ -508,6 +631,11 @@ app
   .whenReady()
   .then(async () => {
     studio = await readStudio(home);
+    powerMonitor.on("resume", startReminders);
+    powerMonitor.on("suspend", () => {
+      disconnect();
+      if (win && !win.isDestroyed()) win.webContents.reload();
+    });
     powerMonitor.on("lock-screen", () => {
       locked = true;
       disconnect();
@@ -519,6 +647,7 @@ app
     });
     powerMonitor.on("unlock-screen", () => {
       locked = false;
+      startReminders();
       win?.showInactive();
     });
     const area = screen.getPrimaryDisplay().workArea;
@@ -537,7 +666,8 @@ app
           wc.getURL() === url &&
           perm === "media" &&
           details.mediaTypes?.length === 1 &&
-          details.mediaTypes[0] === "audio",
+          (details.mediaTypes[0] === "audio" ||
+            (details.mediaTypes[0] === "video" && allowCamera(wc))),
       ),
     );
     win = new BrowserWindow({
@@ -593,6 +723,7 @@ app
           value = {
             language,
             dark,
+            space,
             platform: process.platform,
             studio,
             installed: await hasModel(),
@@ -602,12 +733,32 @@ app
             smoke,
           };
         else if (locked) fail("cancelled");
-        else if (req.type === "studio") {
+        else if (req.type === "space") {
+          if (active || writing) fail("busy");
+          writing = true;
+          try {
+            await switchSpace(req, {
+              baseHome,
+              space,
+              studio,
+              choose,
+              confirm,
+              locked: () => locked,
+              disconnect,
+              app,
+            });
+          } finally {
+            writing = false;
+          }
+        } else if (req.type === "studio") {
           if (active || writing) fail("busy");
           writing = true;
           try {
             studio = await writeStudio(home, req.value);
-            if (studio.offline) disconnect();
+            if (studio.offline) {
+              disconnect();
+              startReminders();
+            }
           } finally {
             writing = false;
           }
@@ -671,6 +822,7 @@ app
         if (!win.isDestroyed()) resize(win.getBounds().width > 242);
       });
     await win.loadFile(index);
+    startReminders();
     if (smoke) setTimeout(() => app.exit(1), 20000);
     else win.showInactive();
   })

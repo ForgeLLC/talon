@@ -43,6 +43,16 @@ with tempfile.TemporaryDirectory() as tmp:
     diff = call(73, original, other=str(revised))
     assert "-İlk" in diff["rows"] and "+Güncel" in diff["rows"]
 
+    import shutil
+    if shutil.which("libreoffice"):
+        index = Document()
+        index.add_heading("One", 1)
+        index.add_page_break()
+        index.add_heading("Two", 2)
+        index.save(original)
+        folder = output(74, original, arg="LibreOffice")
+        assert len(PdfReader(folder / "belge.pdf").pages) == 2
+        assert "Two   ·   2" in Document(folder / "belge.docx").paragraphs[0].text
     slides = home / "slides.pptx"
     Presentation().save(slides)
     deck = Presentation(output(111, slides, arg="İlk\nSon") / "sunum.pptx")

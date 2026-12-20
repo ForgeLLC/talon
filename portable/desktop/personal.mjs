@@ -6,7 +6,7 @@ import { notes } from "./personal.ts";
 import { probe } from "../../runtime/discover.cjs";
 export async function personal(
   req,
-  { home, confirm, fail, signal, choose, studio },
+  { home, model, confirm, fail, signal, choose, studio },
 ) {
   if (req.action === "discover") {
     const results = await Promise.all([
@@ -32,7 +32,7 @@ export async function personal(
   if (req.action === "diagnose") {
     const mac = process.platform === "darwin";
     const tools = [
-      ["Whisper Base", join(home, "ggml-base.bin")],
+      ["Whisper Base", model ?? join(home, "ggml-base.bin")],
       ["Whisper CLI", join(process.resourcesPath, "whisper-cli")],
       ["Chrome MV3", join(process.resourcesPath, "extension", "manifest.json")],
       [

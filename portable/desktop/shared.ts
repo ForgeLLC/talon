@@ -1,3 +1,10 @@
+import { triggerRequest } from "./triggers";
+import { receiptRequest } from "./receipts";
+import { fileRequest } from "./organizer";
+import { spaceRequest, type Space } from "./spaces";
+import { systemRequest } from "./system";
+import { deviceRequest, browserRequest } from "./browser";
+import { providerRequest } from "./provider";
 import { flowRequest } from "./flow";
 import { speechRequest } from "./speech-services";
 import { personalRequest } from "./personal";
@@ -5,6 +12,8 @@ import { studioSchema, type Studio } from "./studio";
 import { z } from "zod";
 import { profile } from "../../src/profile";
 export const ipc = z.union([
+  triggerRequest,
+  receiptRequest,
   flowRequest,
   speechRequest,
   personalRequest,
@@ -104,11 +113,12 @@ export const ipc = z.union([
     type: z.literal("export"),
     text: z.string().min(1).max(32000),
   }),
-  z.strictObject({
-    type: z.literal("browser"),
-    action: z.enum(["open", "back", "forward", "read", "find", "close"]),
-    text: z.string().max(2048),
-  }),
+  fileRequest,
+  spaceRequest,
+  deviceRequest,
+  browserRequest,
+  systemRequest,
+  providerRequest,
   z.strictObject({ type: z.literal("history"), clear: z.boolean() }),
   z.strictObject({ type: z.literal("pause"), paused: z.boolean() }),
   z.strictObject({
@@ -136,6 +146,7 @@ export const ipc = z.union([
 ]);
 export type Request = z.infer<typeof ipc>;
 export interface Settings {
+  space?: Space;
   language: "tr" | "en";
   dark: boolean;
   installed: boolean;
@@ -147,6 +158,41 @@ export interface Settings {
 export type Result =
   { ok: true; value: string | Settings } | { ok: false; error: string };
 const commands = new Map([
+  ["ekranı oku", "localOCR"],
+  ["ekranda ne yazıyor", "localOCR"],
+  ["ekranda ne var", "localOCR"],
+  ["read screen", "localOCR"],
+  ["read my screen", "localOCR"],
+  ["pencereleri listele", "windowList"],
+  ["list windows", "windowList"],
+  ["uygulamaları listele", "appList"],
+  ["list apps", "appList"],
+  ["ses aygıtlarını listele", "audioList"],
+  ["list audio", "audioList"],
+  ["yazıcıları listele", "printerList"],
+  ["list printers", "printerList"],
+  ["kaynak kullanımı", "resources"],
+  ["show resources", "resources"],
+  ["diskleri listele", "disks"],
+  ["list disks", "disks"],
+  ["sayfayı oku", "readPage"],
+  ["read page", "readPage"],
+  ["bağlantıları göster", "pageLinks"],
+  ["list links", "pageLinks"],
+  ["formu incele", "formReview"],
+  ["inspect form", "formReview"],
+  ["tabloyu oku", "pageTable"],
+  ["read table", "pageTable"],
+  ["bluetooth ayarlarını aç", "bluetooth"],
+  ["open bluetooth settings", "bluetooth"],
+  ["ekran ayarlarını aç", "displaySettings"],
+  ["open display settings", "displaySettings"],
+  ["ses ayarlarını aç", "soundSettings"],
+  ["open sound settings", "soundSettings"],
+  ["ağ ayarlarını aç", "networkSettings"],
+  ["open network settings", "networkSettings"],
+  ["klavye ayarlarını aç", "keyboardSettings"],
+  ["open keyboard settings", "keyboardSettings"],
   ["system", "observe"],
   ["show system info", "observe"],
   ["sistem", "observe"],
