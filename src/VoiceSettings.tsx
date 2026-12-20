@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { ui } from "./locale";
 import { useEffect, useRef, useState } from "react";
 import type { Preferences } from "./preferences";
@@ -86,6 +87,23 @@ export function VoiceSettings({ value, onChange }: Props) {
   }
   return (
     <fieldset className="voiceGrid" disabled={busy}>
+      <div className="wide">
+        <button
+          type="button"
+          onClick={() =>
+            void invoke("voice_downloads").catch(() =>
+              setStatus(ui("GitHub açılamadı.")),
+            )
+          }
+        >
+          {ui("GitHub’dan Whisper indir")}
+        </button>
+        <p>
+          {ui(
+            "CPU Base veya NVIDIA Turbo ZIP dosyasını Talon.exe ile aynı klasöre çıkar. engine klasörlerini birleştir. Bulut hizmetleri için bu paketler gerekmez.",
+          )}
+        </p>
+      </div>
       <label>
         {ui("Mikrofon profili")}{" "}
         <select

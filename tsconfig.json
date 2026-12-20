@@ -10,5 +10,5 @@
     "types": ["node", "vite/client"],
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "runtime", "vite.config.ts"]
+  "include": ["portable/desktop", "src", "runtime", "vite.config.ts"]
 }

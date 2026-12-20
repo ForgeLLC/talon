@@ -1007,5 +1007,8 @@
   "Desteklenen sesli adımları eylem göndermeden açıklar.": "Explain supported voice commands without executing them.",
   "Hedefleri gösterir ve adımları açıklar. Masaüstünde değişiklik yapmaz.": "Highlight targets and explain steps without changing your desktop.",
   "Pencereyi öne getirmeden yalnız uygun UI Automation düğmelerini ve boş metin alanlarını kullanır.": "Use eligible UI Automation buttons and empty fields without bringing windows forward.",
-  "Hedef önizlemesinden sonra desteklenen denetimi ayrıca onayla etkinleştirebilirsin.": "Preview the target and approve the control before activation."
+  "Hedef önizlemesinden sonra desteklenen denetimi ayrıca onayla etkinleştirebilirsin.": "Preview the target and approve the control before activation.",
+  "GitHub açılamadı.": "Could not open GitHub.",
+  "GitHub’dan Whisper indir": "Download Whisper from GitHub",
+  "CPU Base veya NVIDIA Turbo ZIP dosyasını Talon.exe ile aynı klasöre çıkar. engine klasörlerini birleştir. Bulut hizmetleri için bu paketler gerekmez.": "Extract the CPU Base or NVIDIA Turbo ZIP beside Talon.exe and merge the engine folders. Cloud providers do not require these packs."
 }

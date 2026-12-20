@@ -1,4 +1,4 @@
-name: Windows
+name: Desktop releases
 on:
   push:
     branches: [main]
@@ -12,12 +12,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  windows:
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-2025
     timeout-minutes: 55
     permissions:
-      contents: write
+      contents: read
     defaults:
       run:
         shell: pwsh
@@ -53,16 +53,91 @@ jobs:
           npm run windows
       - name: Package and verify archive
         run: ./runtime/package-windows.ps1
-      - name: Publish a new version once
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: windows
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            Talon-v*.zip
+            Talon-v*.sha256
+            ggml-base.bin
+
+  portable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx --no-install tsc --noEmit
+      - run: node --test test/bridge.test.mjs test/portable.test.mjs
+      - name: Build and exercise local speech recognition
+        run: bash portable/desktop/native.sh
+      - name: Package Talon
+        run: npm run portable
+      - name: Start packaged application and verify local commands
+        run: bash portable/desktop/archive.sh
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4
+        with:
+          name: ${{ matrix.os }}
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          path: |
+            Talon-v*.zip
+            Talon-v*.tar.gz
+            Talon-v*.sha256
+
+  release:
+    needs: [windows, portable]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53
+        with:
+          merge-multiple: true
+      - name: Verify and publish all platforms together
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "v$env:VERSION"
-          $existing = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases" --jq '.[].tag_name'
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          if ($existing -contains $tag) {
-            Write-Host "Release $tag already exists. Keeping the published files."
+          set -euo pipefail
+          tag=$(ls Talon-v*-windows-x64.zip | cut -d- -f2)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for suffix in windows-x64.zip windows-x64-whisper-cpu-base.zip windows-x64-whisper-nvidia-turbo.zip macos-arm64.zip macos-x64.zip linux-x64.tar.gz; do
+            sha256sum -c "Talon-$tag-$suffix.sha256"
+          done
+          echo "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe  ggml-base.bin" > ggml-base.bin.sha256
+          sha256sum -c ggml-base.bin.sha256
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$existing"; then
+            echo "Keeping existing release $tag"
             exit 0
-          }
-          $zip = "Talon-$tag-windows-x64.zip"
-          gh release create $tag $zip "$zip.sha256" --target $env:GITHUB_SHA --title "Talon $tag for Windows" --notes "Windows x64 portable build with English and Turkish UI, local Whisper transcription, and optional GPU acceleration. Extract the entire ZIP and run Talon.exe. WebView2 is required. The executable is not Authenticode signed."
+          fi
+          cat > notes.md <<'NOTES'
+          ## Choose your app
+
+          - **Windows x64** — extract the plain windows-x64.zip and launch Talon.exe. WebView2 required.
+          - **macOS** — choose macos-arm64 for Apple silicon or macos-x64 for Intel. Unzip Talon.app.
+          - **Linux x64** — extract linux-x64.tar.gz and run ./Talon in the extracted directory.
+
+          Linux and macOS include the portable bar, local commands, optional speech, OCR and model requests. Windows-only automation is not included. Builds are not notarized or signed with a publisher certificate.
+
+          ## Optional offline speech
+
+          - **Windows** — choose whisper-cpu-base or whisper-nvidia-turbo. Extract its engine folder beside Talon.exe and merge folders. Keep the original engine files.
+          - **macOS and Linux** — click Whisper Base in Talon to download and verify ggml-base.bin. No additional model is needed for typed commands.
+          - **Linux OCR** — install tesseract-ocr and the desired English and Turkish language packs.
+          NOTES
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Talon $tag · Windows, macOS and Linux" --notes-file notes.md Talon-v* ggml-base.bin ggml-base.bin.sha256

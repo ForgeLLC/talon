@@ -1,0 +1,81 @@
+import { z } from "zod";
+import { profile } from "../../src/profile";
+export const ipc = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("settings") }),
+  z.strictObject({
+    type: z.literal("save"),
+    language: z.enum(["tr", "en"]),
+    dark: z.boolean(),
+  }),
+  z.strictObject({ type: z.literal("resize"), expanded: z.boolean() }),
+  z.strictObject({ type: z.literal("quit") }),
+  z.strictObject({ type: z.literal("stop") }),
+  z.strictObject({ type: z.literal("ocr") }),
+  z.strictObject({ type: z.literal("install") }),
+  z.strictObject({
+    type: z.literal("audio"),
+    wav: z.string().max(1920060).base64(),
+    lang: z.enum(["tr", "en"]),
+  }),
+  z.strictObject({
+    type: z.literal("local"),
+    text: z.string().min(1).max(600),
+    preview: z.boolean(),
+  }),
+  z.strictObject({
+    type: z.literal("chat"),
+    target: profile,
+    key: z.string().max(1200),
+    text: z.string().trim().min(1).max(6000),
+  }),
+]);
+export type Request = z.infer<typeof ipc>;
+export interface Settings {
+  language: "tr" | "en";
+  dark: boolean;
+  installed: boolean;
+  platform: string;
+  smoke: boolean;
+}
+export type Result =
+  { ok: true; value: string | Settings } | { ok: false; error: string };
+const commands = new Map([
+  ["system", "observe"],
+  ["show system info", "observe"],
+  ["sistem", "observe"],
+  ["sistem bilgilerini göster", "observe"],
+  ["hesap makinesi", "calculator"],
+  ["hesap makinesini aç", "calculator"],
+  ["open calculator", "calculator"],
+  ["calculator", "calculator"],
+  ["metin editörü", "editor"],
+  ["metin editörünü aç", "editor"],
+  ["not defterini aç", "editor"],
+  ["open text editor", "editor"],
+  ["editor", "editor"],
+  ["document", "document"],
+  ["belge", "document"],
+]);
+export function parseSteps(text: string) {
+  const parts = text
+    .toLowerCase()
+    .replaceAll("i̇", "i")
+    .replace(/[’']/gu, "")
+    .replace(/[.!?]+$/u, "")
+    .split(/\s*,\s*|\s+(?:sonra|then)\s+/u);
+  if (parts.length > 12) throw Error("commands");
+  const steps = parts.map((part) => {
+    const value = part.trim().replace(/^(?:önce|first) /, "");
+    const action = commands.get(value);
+    if (action) return { action };
+    const wait = /^(?:wait (\d{1,5}) ms|(\d{1,5}) ms bekle)$/.exec(value);
+    const ms = Number(wait?.[1] ?? wait?.[2]);
+    if (ms >= 1 && ms <= 30000) return { action: "wait", ms };
+    throw Error("commands");
+  });
+  if (
+    steps.filter((s) => ["editor", "calculator"].includes(s.action)).length > 2
+  )
+    throw Error("commands");
+  return steps;
+}

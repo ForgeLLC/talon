@@ -409,6 +409,9 @@ pub async fn transcribe(
         .resource_dir()
         .map_err(|_| AUDIO)?
         .join("engine/voice");
+    if !dir.join("whisper-cli.exe").is_file() || !dir.join("base.bin").is_file() {
+        return Err("Whisper çalışmadı. Ayarlar → Mikrofon bölümünden CPU ses paketini indir. / Install the CPU voice pack from Settings → Microphone.");
+    }
     let work = async {
         let mut child = Command::new(dir.join("whisper-cli.exe"))
             .current_dir(dir)
@@ -541,4 +544,14 @@ fn display_bounds_and_dpi() {
         (2770, 662)
     );
     assert_eq!(fit_dock((0, 0, 480, 240), (590, 258), (100, 200)), (0, 0));
+}
+
+#[tauri::command]
+pub fn voice_downloads() -> Reply<()> {
+    let windows = std::env::var_os("SystemRoot").ok_or(AUDIO)?;
+    std::process::Command::new(std::path::PathBuf::from(windows).join("explorer.exe"))
+        .arg(concat!("https://github.com/ForgeLLC/talon/releases/tag/v", env!("CARGO_PKG_VERSION")))
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "GitHub açılamadı.")
 }

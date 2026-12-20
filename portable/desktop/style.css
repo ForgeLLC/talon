@@ -1,0 +1,144 @@
+:root {
+  --bg: #0c1017;
+  --panel: #172437;
+  --text: #f3f7ff;
+  --muted: #b3c3d9;
+  --accent: #91c5ff;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f3f7ff;
+  --panel: #fff;
+  --text: #0c1017;
+  --muted: #41526a;
+  --accent: #145db6;
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, var(--muted) 24%, transparent);
+  padding: 9px 12px;
+  border-radius: 12px;
+  min-width: 0;
+}
+button,
+header,
+nav,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+button {
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+button:hover:enabled,
+button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+header {
+  height: 70px;
+  padding: 0 12px;
+  -webkit-app-region: drag;
+  gap: 5px;
+  color: var(--muted);
+}
+header button,
+footer button {
+  background: transparent;
+  border-color: transparent;
+  padding: 7px;
+}
+header span,
+small {
+  color: var(--muted);
+  font-size: 14px;
+}
+aside {
+  flex: 1;
+}
+button svg {
+  width: 19px;
+  height: 19px;
+}
+.brand {
+  font-size: 20px;
+  color: var(--text);
+  letter-spacing: -0.7px;
+}
+.brand img {
+  width: 27px;
+}
+[data-theme="light"] .brand img {
+  filter: invert(1);
+}
+section {
+  padding: 0 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: calc(100vh - 70px);
+  overflow: auto;
+}
+fieldset {
+  border: none;
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  padding: 0;
+  margin: 0;
+  gap: 9px;
+}
+textarea {
+  resize: none;
+  min-height: 75px;
+}
+article {
+  flex: 1;
+  min-height: 65px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px 4px;
+  color: var(--muted);
+}
+.primary,
+.primary:hover:enabled {
+  color: var(--bg);
+  background: var(--accent);
+}
+nav {
+  flex-wrap: wrap;
+}
+.examples button {
+  padding: 6px 10px;
+}

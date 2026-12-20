@@ -1,30 +1,50 @@
 <p align="center">
-  <img src="docs/media/talon.svg" width="100%" alt="Talon — A voice bar for your Windows desktop">
+  <img src="docs/media/talon.svg" width="100%" alt="Talon — A voice bar for your desktop">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ForgeLLC/talon/releases/latest"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/ForgeLLC/talon/releases/latest"><strong>Download for Windows, macOS or Linux</strong></a> &nbsp; · &nbsp;
   <a href="#first-run">First run</a> &nbsp; · &nbsp;
   <a href="#screenshots">Screenshots</a> &nbsp; · &nbsp;
   <a href="#build-from-source">Build from source</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ForgeLLC/talon/actions/workflows/windows.yml"><img src="https://github.com/ForgeLLC/talon/actions/workflows/windows.yml/badge.svg" alt="Windows build"></a>
+  <a href="https://github.com/ForgeLLC/talon/actions/workflows/windows.yml"><img src="https://github.com/ForgeLLC/talon/actions/workflows/windows.yml/badge.svg" alt="Desktop builds"></a>
   <a href="https://github.com/ForgeLLC/talon/releases"><img src="https://img.shields.io/github/v/release/ForgeLLC/talon?color=386fb5&amp;label=release" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/interface-English%20%2F%20T%C3%BCrk%C3%A7e-243b59" alt="English and Turkish interface">
 </p>
 
-Talon sits above your Windows apps. Expand the bar to speak or type, read text from a window, or step through a task. Collapse it when you want your screen back.
+Talon sits above your apps. Expand the bar to speak or type, read text from a window, or step through a task. Collapse it when you want your screen back.
 
 <p align="center"><img src="docs/media/dock.png" width="622" alt="Expanded Talon bar with microphone, screen access and task controls"></p>
 
-## First run
+## Downloads
 
-1. Download the **Windows x64 ZIP** from [Releases](https://github.com/ForgeLLC/talon/releases/latest). Extract the entire folder and keep `engine` next to `Talon.exe`.
-2. Run `Talon.exe` on Windows with the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) installed. The executable is unsigned. A SHA-256 checksum accompanies the ZIP.
-3. Click the Talon mark to expand the bar. Open the full window and try **Show system info** or **Open Calculator**. Neither requires a model account.
-4. Select **EN** or **TR** in the header. **Settings → Appearance → Language** also follows the system language. Built-in voice commands are primarily Turkish. The interface language and speech model are separate settings.
+Choose one application from [Releases](https://github.com/ForgeLLC/talon/releases/latest). The main downloads contain **no Whisper model or CUDA runtime**. Typed commands work without either.
+
+| Platform | File ending | Launch |
+| --- | --- | --- |
+| Windows x64 | `windows-x64.zip` | Extract the entire folder and run `Talon.exe`. Requires [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/). |
+| macOS Apple silicon | `macos-arm64.zip` | Extract and move Talon.app to Applications. |
+| macOS Intel | `macos-x64.zip` | Extract and move Talon.app to Applications. |
+| Linux x64 | `linux-x64.tar.gz` | Extract with `tar -xzf` and run `./Talon` inside the extracted directory. |
+
+Verify the matching SHA-256 file before opening. Windows builds have no publisher certificate. macOS builds use ad hoc signatures and are not notarized. System policies may prevent launch.
+
+### Optional offline speech
+
+**Windows** — Open Settings → Microphone → Download Whisper from GitHub. Download the matching version's **whisper-cpu-base.zip** for general use or **whisper-nvidia-turbo.zip** for a supported NVIDIA GPU. Extract the selected ZIP beside Talon.exe, merging the engine folders. Keep the original application files. Installing both enables CPU fallback. Cloud transcription does not require these packs.
+
+**Linux and macOS** — Expand the bar and press **Whisper Base**. Confirm the download from this repository. Talon verifies the model hash and stores it in the app's user data folder. For manual installation, put **ggml-base.bin** under `~/Library/Application Support/Talon/` on macOS or `$XDG_CONFIG_HOME/Talon/` (normally `~/.config/Talon/`) on Linux. The Windows voice ZIPs are not used here.
+
+### Portable bar on Linux and macOS
+
+Click the logo to expand the bar. Try **System** or preview **System, wait 500 ms, Calculator**. Application launches require confirmation. Document inspection reads metadata and a checksum from a selected TXT, CSV or Markdown file. Dictation goes to a draft first. **Ask a model** supports the listed API profiles with session-only keys. Each request sends the reviewed message only.
+
+On macOS, allow Microphone and Screen Recording when using those features. OCR uses Apple Vision. On Linux, use a graphical desktop with GTK and Chromium dependencies, a supported editor or calculator and a working screen capture backend. For OCR on Ubuntu run `sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-tur`. Desktop and sandbox policies may limit screen capture, positioning and always-on-top behavior. Keep the Chromium sandbox enabled.
+
+The portable edition does not include Windows UI Automation, the full settings studio, task history, continuous listening, or a browser agent. The following walkthrough and screenshots cover Windows.
 
 ## A task you can try
 
@@ -73,8 +93,12 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm run windows
 ```
 
-The Windows build creates `src-tauri/target/release/talon.exe` and its runtime folder. The [Windows workflow](.github/workflows/windows.yml) builds pushes to `main` and version tags. A new application version creates a release with the portable archive and checksum. Existing releases are left intact.
+The Windows build creates `src-tauri/target/release/talon.exe` and its runtime folder. The [desktop workflow](.github/workflows/windows.yml) builds pushes to `main` and version tags. A new version publishes all platforms and checksums together after the builds pass. Existing releases are left intact.
 
 ## Reporting an issue
 
 Include the Talon version, Windows build, interface language and reproduction steps. Remove credentials, personal paths, transcripts and private screen content before posting.
+
+### Building the portable bar
+
+On Linux or macOS install Node.js 24, CMake and a C++ compiler. macOS also needs Xcode command line tools. Run `npm ci`, `bash portable/desktop/native.sh` and `npm run portable` on the target platform. Packages appear in `dist/packages`. The portable client uses Electron with a sandboxed renderer and the same local task bridge as the CLI.
