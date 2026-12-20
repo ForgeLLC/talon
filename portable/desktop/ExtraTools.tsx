@@ -1,3 +1,7 @@
+import { FlowPanel } from "./FlowPanel";
+import { SpeechServices } from "./SpeechServices";
+import { AnnotateTools } from "./AnnotateTools";
+import { PersonalPanel } from "./PersonalPanel";
 import { useEffect, useState } from "react";
 import { Tabs } from "radix-ui";
 import { z } from "zod";
@@ -120,6 +124,9 @@ export function ExtraTools({
         "İş verileri",
         "Posta",
         "Takvim",
+        "Akışlar",
+        "Ses hizmetleri",
+        "Hafıza ve tanı",
       ]
     : [
         "Assistant",
@@ -129,12 +136,16 @@ export function ExtraTools({
         "Business",
         "Mail",
         "Calendar",
+        "Flows",
+        "Speech services",
+        "Memory & diagnostics",
       ];
   return (
     <details
       className="extraTools"
       onToggle={(e) => {
         if (!e.currentTarget.open) {
+          window.dispatchEvent(new Event("talon-stop"));
           review(undefined);
           tell("");
           setPlan("");
@@ -230,6 +241,12 @@ export function ExtraTools({
           )}
         </Tabs.Content>
         <Tabs.Content value="1">
+          <AnnotateTools
+            display={display}
+            tr={tr}
+            disabled={disabled}
+            run={run}
+          />
           <AccessTools tr={tr} busy={disabled} />
         </Tabs.Content>
         <Tabs.Content value="2">
@@ -281,6 +298,20 @@ export function ExtraTools({
         </Tabs.Content>
         <Tabs.Content value="6">
           <Schedule />
+        </Tabs.Content>
+        <Tabs.Content value="7">
+          <FlowPanel tr={tr} busy={disabled} />
+        </Tabs.Content>
+        <Tabs.Content value="8">
+          <SpeechServices
+            tr={tr}
+            busy={disabled}
+            offline={offline}
+            write={write}
+          />
+        </Tabs.Content>
+        <Tabs.Content value="9">
+          <PersonalPanel tr={tr} busy={disabled} write={write} text={text} />
         </Tabs.Content>
       </Tabs.Root>
       <div role="status">{working ? t("İşleniyor…", "Working…") : message}</div>

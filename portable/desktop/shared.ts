@@ -1,7 +1,19 @@
+import { flowRequest } from "./flow";
+import { speechRequest } from "./speech-services";
+import { personalRequest } from "./personal";
 import { studioSchema, type Studio } from "./studio";
 import { z } from "zod";
 import { profile } from "../../src/profile";
 export const ipc = z.union([
+  flowRequest,
+  speechRequest,
+  personalRequest,
+  z.strictObject({
+    type: z.literal("annotate"),
+    mode: z.enum(["pen", "arrow", "label"]),
+    text: z.string().max(100),
+    display: z.number().int().optional(),
+  }),
   z.strictObject({ type: z.literal("access"), action: z.literal("scan") }),
   z.strictObject({
     type: z.literal("access"),

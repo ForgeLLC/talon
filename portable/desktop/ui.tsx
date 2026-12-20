@@ -332,6 +332,7 @@ function Dock() {
     if ((await call({ type: "resize", expanded: open })).ok) expand(open);
   }
   function stop() {
+    window.dispatchEvent(new Event("talon-stop"));
     ++seq.current;
     stopMic.current();
     speechSynthesis.cancel();

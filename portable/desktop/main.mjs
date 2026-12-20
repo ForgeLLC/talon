@@ -1,3 +1,7 @@
+import { flow } from "./flow-store.mjs";
+import { speechService } from "./speech-services.mjs";
+import { annotate, clearAnnotation } from "./annotate.mjs";
+import { personal } from "./personal.mjs";
 import {
   app,
   BrowserWindow,
@@ -49,6 +53,7 @@ let paused = false,
 function disconnect() {
   active?.abort();
   cancelChrome();
+  clearAnnotation();
   closeTools();
   clearAccess();
   snapshot = undefined;
@@ -209,6 +214,31 @@ import { queue } from "./queue.mjs";
 import { perform } from "./action.mjs";
 import { tools } from "./tools.mjs";
 async function run(req, signal) {
+  clearAnnotation();
+  if (req.type === "annotate")
+    return annotate(req, { win, signal, choose, fail });
+  if (req.type === "flow")
+    return flow(
+      home,
+      req,
+      (text, checkpoint) =>
+        run(
+          { type: "local", text, preview: false, offset: 0, checkpoint },
+          signal,
+        ),
+      signal,
+    );
+  if (req.type === "speechService")
+    return speechService(req, {
+      signal,
+      choose,
+      confirm,
+      fail,
+      offline: () => studio.offline,
+    });
+  if (req.type === "personal")
+    return personal(req, { signal, choose, confirm, fail, home, studio });
+
   if (req.type === "access")
     return accessTool(req, { signal, win, choose, fail, confirm, native });
   if (req.type === "forgetFrame") {
@@ -601,6 +631,7 @@ app
         else if (req.type === "stop") {
           active?.abort();
           cancelChrome();
+          clearAnnotation();
           clearAccess();
           snapshot = undefined;
         } else {

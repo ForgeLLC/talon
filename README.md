@@ -58,6 +58,11 @@ For click, scroll or single-line typing, select the action in Tools, confirm, sw
 - **Documents** processes local files, spreadsheets, slides, PDFs and media. Click **Install document tools** to install packages from PyPI in a separate environment. Use Python 3.12 with venv. Document OCR needs Tesseract with language data. File handle inspection needs lsof. Intel Mac uses a regular grid reader for ruled PDF tables. Cloud placeholder flags and Word COM refresh are platform specific.
 - **Business**, **Mail** and **Calendar** use local files. EML drafts and ICS schedules do not imply server delivery or sync.
 
+- **Flows** stores up to 20 routines with 16 conditional steps each. Review one step at a time and verify uncertain launches before continuing.
+- **Speech services** records or imports a WAV file. Play it back and confirm the destination before transcription. Secrets are session-only. Offline lock blocks this transfer.
+- **Memory & diagnostics** stores only notes you approve using the OS keyring. Notes can be edited, deleted and copied to the draft. Local diagnostics list files and inspect Ollama and LM Studio endpoints on demand.
+- **Annotations** provides temporary pen, arrow and label overlays on a chosen screen. Native overlays require compositor support.
+
 Platform support is partial. The portable edition does not reproduce every Windows workflow, system control, automation action or speech provider. Native permissions, capture and shortcut behavior depend on the desktop session. The walkthrough below covers Windows.
 
 ## A task you can try
