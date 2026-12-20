@@ -24,6 +24,10 @@ export async function invoke(
     return r.value;
   };
   switch (command) {
+    case "pause_download":
+      return send({ type: "pauseDownload" });
+    case "download":
+      return send({ type: "download", options: args.options } as Request);
     case "copy_text":
       return send({
         type: "copy",

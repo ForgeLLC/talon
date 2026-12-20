@@ -90,13 +90,13 @@ export async function receipts(home, input) {
   });
 }
 
-export async function recordNavigation(home, studio, url) {
+export async function recordNavigation(home, studio, url, kind = "navigation") {
   if (!studio.history) return;
   const file = filename(home);
   try {
     const entry = {
       at: Date.now(),
-      kind: "navigation",
+      kind,
       host: hostOf(url),
       status: "handoff",
     };

@@ -48,6 +48,8 @@ Verify the matching SHA-256 file before opening. Windows builds have no publishe
 4. Reload the unpacked **Chrome extension 0.7.0** from the updated package. Pair a tab report from Browser. The report bridge does not grant general control over Chrome. External page actions and browser permissions depend on the selected integration.
 5. Use **System** for window groups and **Bar** for per-display placement and shortcut choices. GNOME can temporarily suppress notification banners with consent. On macOS the focus settings panel opens for manual selection.
 
+The **Downloads** tab accepts signed model and archive manifests using the same Ed25519 verification engine as Windows. Obtain the public key separately from a trusted source. Pause and resubmit the same signed manifest to resume. Archives are saved without execution.
+
 Platform limits include Wayland window access, per-application audio routing on macOS, and controls that applications omit from their accessibility trees. Native tests use hosted runners, local fixtures and synthetic desktops. They do not certify physical peripherals or external accounts.
 
 Click the logo to expand the bar. Try **System** or preview **System, wait 500 ms, Calculator**. Application launches require confirmation. Document inspection reads metadata and a checksum from a selected TXT, CSV or Markdown file. Dictation goes to a draft first. **Ask a model** supports temporary keys and optional encrypted credentials for saved profiles. Optionally save a default endpoint and model without credentials. Text requests send the reviewed message. A separate screen question can include one reviewed image.

@@ -1,3 +1,4 @@
+import { Downloads } from "../../src/Downloads";
 import { ReadingPanel } from "./ReadingPanel";
 import { AssistPanel } from "./AssistPanel";
 import { BarPanel } from "./BarPanel";
@@ -165,6 +166,7 @@ export function ExtraTools({
         "Dosyalar",
         "Çubuk",
         "Denetim",
+        "İndirmeler",
       ]
     : [
         "Assistant",
@@ -182,6 +184,7 @@ export function ExtraTools({
         "Files",
         "Bar",
         "Controls",
+        "Downloads",
       ];
   return (
     <details
@@ -473,6 +476,9 @@ export function ExtraTools({
         </Tabs.Content>
         <Tabs.Content value="14">
           <AssistPanel tr={tr} busy={disabled} install={install} />
+        </Tabs.Content>
+        <Tabs.Content value="15">
+          <Downloads />
         </Tabs.Content>
       </Tabs.Root>
       <div role="status">{working ? t("İşleniyor…", "Working…") : message}</div>

@@ -16,6 +16,16 @@ import { studioSchema, type Studio } from "./studio";
 import { z } from "zod";
 import { profile } from "../../src/profile";
 export const ipc = z.union([
+  z.strictObject({ type: z.literal("pauseDownload") }),
+  z.strictObject({
+    type: z.literal("download"),
+    options: z.strictObject({
+      manifest: z.string().min(1).max(4096),
+      signature: z.string().max(100).base64(),
+      key: z.string().max(500).startsWith("-----BEGIN PUBLIC KEY-----"),
+      channel: z.enum(["model", "stable", "preview"]),
+    }),
+  }),
   z.strictObject({ type: z.literal("ready") }),
   z.strictObject({
     type: z.literal("readAlong"),

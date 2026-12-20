@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign } from "node:crypto";
 import { readLines } from "../portable/desktop/reading.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -191,4 +192,44 @@ test("OCR combines word boxes and normalizes top-left coordinates", () => {
   assert.throws(() =>
     readLines('[{"text":"x","x":1,"y":0,"w":1,"h":1}]', true, size),
   );
+});
+
+test("The shared signed downloader verifies partial files, channel and signature before publishing", async (t) => {
+  const home = await fixture(t);
+  const result = await build({
+    entryPoints: ["runtime/verified-download.ts"],
+    platform: "node",
+    format: "esm",
+    bundle: true,
+    write: false,
+  });
+  const { downloadVerified } = await import(
+    "data:text/javascript;base64," +
+      Buffer.from(result.outputFiles[0].contents).toString("base64")
+  );
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const sha256 = createHash("sha256").update("verified").digest("hex");
+  const name = sha256 + "-sample.gguf";
+  const manifest = JSON.stringify({
+    channel: "model",
+    name: "sample.gguf",
+    url: "https://example.invalid/sample.gguf",
+    size: 8,
+    sha256,
+  });
+  const params = {
+    channel: "model",
+    manifest,
+    key: publicKey.export({ type: "spki", format: "pem" }),
+    signature: sign(null, Buffer.from(manifest), privateKey).toString("base64"),
+  };
+  const dispatch = (patch = {}, signal) =>
+    downloadVerified(JSON.stringify({ ...params, ...patch }), home, signal);
+  await writeFile(join(home, name + ".part"), "verified");
+  assert.ok((await dispatch({ channel: "stable" })).error);
+  assert.ok((await dispatch({ manifest: manifest + " " })).error);
+  await assert.rejects(dispatch({}, AbortSignal.abort()));
+  assert.equal((await dispatch()).name, name);
+  assert.equal(await readFile(join(home, name), "utf8"), "verified");
+  assert.equal((await dispatch()).name, name);
 });

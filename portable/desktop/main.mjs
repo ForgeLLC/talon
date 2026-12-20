@@ -1,3 +1,6 @@
+import { downloadVerified } from "../../runtime/verified-download";
+import { mkdir, lstat } from "node:fs/promises";
+let downloading = false;
 import { readLines } from "./reading.mjs";
 import { markLine } from "./visual.mjs";
 let reading;
@@ -336,6 +339,7 @@ async function run(req, signal) {
         "vision",
         "chrome",
         "install",
+        "download",
         "officeSetup",
         "copy",
         "provider",
@@ -629,6 +633,42 @@ async function dispatch(req, signal) {
         { home },
       ).catch(() => {});
     return value;
+  }
+  if (req.type === "download") {
+    if (studio.offline) fail("offline");
+    const info = z
+      .object({
+        name: z.string().regex(/^[a-zA-Z0-9_.-]{1,100}$/),
+        url: z.url().max(2048),
+        size: z.number().positive(),
+      })
+      .parse(JSON.parse(req.options.manifest));
+    const dir = join(home, "Downloads");
+    await confirm(
+      [
+        choose("İmzalı dosyayı indir?", "Download signed file?"),
+        new URL(info.url).hostname,
+        info.name,
+        info.size + " B",
+        dir,
+      ].join("\n"),
+    );
+    signal.throwIfAborted();
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    if (!(await lstat(dir)).isDirectory()) fail("file");
+    downloading = true;
+    try {
+      const result = await downloadVerified(
+        JSON.stringify(req.options),
+        dir,
+        signal,
+        (url) => recordNavigation(home, studio, url, "install"),
+      );
+      if (!result.name) fail("download");
+      return join(dir, result.name);
+    } finally {
+      downloading = false;
+    }
   }
   if (req.type === "install") return install(req, signal);
   if (req.type === "local") return local(req, signal);
@@ -1032,7 +1072,9 @@ app
               .map((d) => ({ id: d.id, label: d.label || String(d.id) })),
           );
         else if (req.type === "pause") paused = req.paused;
-        else if (req.type === "stop") {
+        else if (req.type === "pauseDownload") {
+          if (downloading) active?.abort();
+        } else if (req.type === "stop") {
           clearMark();
           clearFailure();
           stopReport();
@@ -1053,11 +1095,13 @@ app
             AbortSignal.any([
               controller.signal,
               AbortSignal.timeout(
-                req.type === "officeSetup" || req.type === "install"
-                  ? 600000
-                  : req.type === "office"
-                    ? 3600000
-                    : 180000,
+                req.type === "download"
+                  ? 3600000
+                  : req.type === "officeSetup" || req.type === "install"
+                    ? 600000
+                    : req.type === "office"
+                      ? 3600000
+                      : 180000,
               ),
             ]),
           );
