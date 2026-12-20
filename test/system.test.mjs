@@ -199,3 +199,156 @@ test("Workspace aliases require catalogue selection and launch approval, reject 
     await rm(home, { recursive: true, force: true });
   }
 });
+
+import { removable, usbList, eject } from "../portable/desktop/system-usb.mjs";
+const usb = {
+  type: "disk",
+  name: "sdc",
+  serial: "demo",
+  rm: true,
+  hotplug: true,
+  tran: "usb",
+  size: 128,
+  mountpoints: [null],
+  children: [
+    {
+      name: "sdc1",
+      pkname: "sdc",
+      type: "part",
+      mountpoints: ["/media/demo/card"],
+      uuid: "test",
+      fstype: "vfat",
+    },
+  ],
+};
+const lsblk = (d) => JSON.stringify({ blockdevices: [d] });
+const usbDisk = removable(lsblk(usb))[0];
+test("USB extraction rejects system volumes, internal and ambiguous devices", () => {
+  assert.ok(usbDisk);
+  for (const patch of [
+    { tran: "sata" },
+    { serial: null },
+    { rm: false },
+    { hotplug: false },
+    { children: [...usb.children, ...usb.children] },
+    { mountpoints: ["/"] },
+  ]) {
+    assert.deepEqual(removable(lsblk({ ...usb, ...patch })), []);
+  }
+  for (const mount of ["/", "/boot", "/home", "/var", "[SWAP]"]) {
+    assert.deepEqual(
+      removable(
+        lsblk({
+          ...usb,
+          children: [{ ...usb.children[0], mountpoints: [mount] }],
+        }),
+      ),
+      [],
+    );
+  }
+});
+test("Busy USB, changed serial and remount block power off", async () => {
+  const signal = new AbortController().signal;
+  for (const mode of ["busy", "changed", "remounted", "clean"]) {
+    let mounted = true,
+      commands = [];
+    const run = async (cmd, ...args) => {
+      if (cmd === "lsblk") {
+        if (args[0] === "-n") return "sda";
+        const d = structuredClone(usb);
+        if (mode === "changed") d.serial = "different";
+        if (!mounted) d.children[0].mountpoints = [null];
+        return lsblk(d);
+      }
+      commands.push(args[0]);
+      if (mode === "busy") throw Error("busy");
+      if (mode !== "remounted") mounted = false;
+    };
+    if (mode === "clean") await eject(false, usbDisk, run, signal);
+    else await assert.rejects(eject(false, usbDisk, run, signal));
+    assert.equal(commands.includes("power-off"), mode === "clean");
+  }
+});
+test("macOS external disk requires a removable USB volume and explicit approval", async () => {
+  const transport = (protocol) => async (_, action, name) => {
+    if (action === "list")
+      return "/dev/disk8 (external, physical):\n  1: FAT32 Test disk8s1";
+    return name === "disk8"
+      ? "Device Location: External\nRemovable Media: Removable\nProtocol: " +
+          protocol +
+          "\nWhole: Yes"
+      : "Part of Whole: disk8\nVolume UUID: test\nMounted: Yes\nMount Point: /Volumes/Test";
+  };
+  assert.equal((await usbList(true, transport("USB"))).length, 1);
+  assert.equal((await usbList(true, transport("SATA"))).length, 0);
+  let denied = false;
+  const opts = {
+    choose: (_, en) => en,
+    confirm: async () => {
+      if (denied) throw Error("cancelled");
+    },
+    fail: (k) => {
+      throw Error(k);
+    },
+    signal: new AbortController().signal,
+    native: async (cmd, args) => {
+      assert.equal(cmd, "/usr/bin/lsblk");
+      return args[0] === "-J" ? lsblk(usb) : "sdc";
+    },
+  };
+  const {
+    items: [{ id }],
+  } = JSON.parse(await linux.systemTool({ action: "devices" }, opts));
+  denied = true;
+  await assert.rejects(
+    linux.systemTool({ action: "eject", id }, opts),
+    /cancelled/,
+  );
+});
+
+test("Package catalog filters invalid IDs and refuses launches after removal", async () => {
+  let available = true;
+  const call = harness(linux, async (path) =>
+    path.endsWith("/flatpak") && available
+      ? "org.example.Draw\n../bad\n--invalid"
+      : "",
+  );
+  const { items } = await call("packages");
+  assert.equal(items.length, 1);
+  assert.match(items[0].name, /org.example.Draw/);
+  available = false;
+  await assert.rejects(call("packageOpen", { id: items[0].id }), /stale/);
+});
+test("Window bookmark will not focus a title that changed since capture", async () => {
+  const opts = {
+    signal: new AbortController().signal,
+    win: { isFocused: () => false },
+    choose: (_, en) => en,
+    fail: (k) => {
+      throw Error(k);
+    },
+    confirm: async () => {},
+    native: async (_exe, _args, raw) => {
+      const req = JSON.parse(raw);
+      const target = {
+        pid: 1,
+        app: "fixture",
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 2,
+        token: "fixture",
+        title: "Original",
+      };
+      assert.notEqual(req.action, "focus");
+      return JSON.stringify(
+        req.action === "active" ? target : [{ ...target, title: "New title" }],
+      );
+    },
+  };
+  await linux.systemTool({ action: "bookmark" }, opts);
+  await assert.rejects(
+    linux.systemTool({ action: "returnWindow" }, opts),
+    /stale/,
+  );
+});

@@ -1,3 +1,4 @@
+import { gridPage } from "../portable/desktop/grid.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { build } from "esbuild";
@@ -21,6 +22,10 @@ test("Portable commands respect locale, order and action limits", () => {
     { action: "document" },
     { action: "wait", ms: 250 },
   ]);
+  assert.deepEqual(parseSteps("ızgara 1 5"), [
+    { action: "grid", digits: "15" },
+  ]);
+  assert.throws(() => parseSteps("grid 1234"));
   assert.deepEqual(parseSteps("Ekranda ne yazıyor?"), [{ action: "localOCR" }]);
   assert.deepEqual(
     parseSteps("Pencereleri listele sonra Bluetooth ayarlarını aç"),
@@ -130,4 +135,41 @@ test("Saved queue resumes at the checkpoint and refuses uncertain replay", async
   } finally {
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test("Numbered grid bounds nesting and rejects markup", () => {
+  assert.equal(gridPage("15").match(/<span>/g).length, 9);
+  assert.throws(() => gridPage("<b>"));
+  assert.throws(() => gridPage("1111"));
+});
+
+test("Bar stays inside offset and small work areas, with constrained focus requests", async () => {
+  const built = await build({
+    entryPoints: ["portable/desktop/bar.ts"],
+    bundle: true,
+    platform: "node",
+    write: false,
+    format: "esm",
+  });
+  const { position } = await import(
+    "data:text/javascript;base64," +
+      Buffer.from(built.outputFiles[0].contents).toString("base64")
+  );
+  const size = { width: 820, height: 720 };
+  assert.deepEqual(
+    position({ x: -1200, y: -88, width: 900, height: 800 }, size, 1, 250),
+    { x: -1120, y: -8, ...size },
+  );
+  assert.deepEqual(
+    position({ x: 0, y: 5, width: 700, height: 500 }, size, 0, 18),
+    { x: 0, y: 5, width: 700, height: 500 },
+  );
+  assert.equal(
+    ipc.safeParse({ type: "bar", action: "focus", minutes: 25 }).success,
+    true,
+  );
+  assert.equal(
+    ipc.safeParse({ type: "bar", action: "focus", minutes: 1440 }).success,
+    false,
+  );
 });

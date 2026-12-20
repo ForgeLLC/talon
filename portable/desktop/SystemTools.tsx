@@ -7,6 +7,9 @@ interface Props {
 }
 const groups = [
   ["windows", "Pencereler", "Windows"],
+  ["bookmark", "Pencereyi anımsa", "Remember window"],
+  ["returnWindow", "Pencereye dön", "Return to window"],
+  ["packages", "Flatpak ve Snap", "Flatpak and Snap"],
   ["apps", "Uygulamalar", "Apps"],
   ["aliases", "Takma adlar", "App aliases"],
   ["open", "Belge aç", "Open file"],
@@ -132,16 +135,21 @@ export function SystemTools({ tr, busy, display }: Props) {
         )}
       </small>
       <nav>
-        {groups.map(([key, a, b]) => (
-          <button
-            type="button"
-            key={key}
-            disabled={disabled}
-            onClick={() => void run(key)}
-          >
-            {t(a, b)}
-          </button>
-        ))}
+        {groups
+          .filter(
+            ([key]) =>
+              key !== "packages" || !navigator.platform.startsWith("Mac"),
+          )
+          .map(([key, a, b]) => (
+            <button
+              type="button"
+              key={key}
+              disabled={disabled}
+              onClick={() => void run(key)}
+            >
+              {t(a, b)}
+            </button>
+          ))}
       </nav>
       <nav>
         <select
@@ -225,6 +233,42 @@ export function SystemTools({ tr, busy, display }: Props) {
           <div key={r.id}>
             <p dir="auto">{r.name}</p>
             <nav>
+              {r.kind === "window" && !navigator.platform.startsWith("Mac") && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => void run("pin", r.id)}
+                >
+                  {t("10 sn üstte tut", "Pin for 10s")}
+                </button>
+              )}
+              {r.kind === "app" && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => void run("capability", r.id)}
+                >
+                  {t("Dosya desteği", "File support")}
+                </button>
+              )}
+              {r.kind === "package" && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => void run("packageOpen", r.id)}
+                >
+                  {t("Aç", "Open")}
+                </button>
+              )}
+              {r.kind === "usb" && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => void run("eject", r.id)}
+                >
+                  {t("USB çıkar", "Eject USB")}
+                </button>
+              )}
               {r.kind === "window" &&
                 moves.map(([key, a, b]) => (
                   <button

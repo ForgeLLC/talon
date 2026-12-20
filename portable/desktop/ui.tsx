@@ -1,3 +1,4 @@
+import { DraftPanel } from "./provider-drafts-panel";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -74,6 +75,7 @@ function Dock() {
     }
     return false;
   }
+  const [failed, setFailed] = useState("");
   const [tasks, setTasks] = useState<QueuedTask[]>([]);
   async function reloadTasks() {
     const r = await call({ type: "queue", action: "list" });
@@ -386,6 +388,7 @@ function Dock() {
   }
   async function run(request: Request) {
     const id = ++seq.current;
+    setFailed("");
     work(true);
     show("");
     setLocal(
@@ -399,6 +402,12 @@ function Dock() {
       const r = await call(request);
       if (seq.current !== id) return;
       if (!r.ok) {
+        if (
+          request.type === "chat" &&
+          r.error === "chat" &&
+          studio.routes.fallback
+        )
+          setFailed(request.text);
         if (request.type === "queue") void reloadTasks();
         show(
           errors[r.error] ||
@@ -967,6 +976,22 @@ function Dock() {
               {studio.routes.chat} · {assigned("chat")?.model} ·{" "}
               {assigned("chat")?.url}
             </small>
+          )}
+          {chat && (
+            <DraftPanel
+              tr={tr}
+              offline={studio.offline}
+              busy={busy}
+              write={write}
+              show={show}
+              text={text}
+              target={assigned("chat") ?? activeProfile}
+              apiKey={assigned("chat") ? "" : key}
+              fallback={
+                failed && failed === text ? assigned("fallback") : undefined
+              }
+              onFallback={() => setFailed("")}
+            />
           )}
           {chat && studio.profiles.length > 0 && (
             <nav className="examples">

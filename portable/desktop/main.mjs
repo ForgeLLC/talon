@@ -1,3 +1,10 @@
+import { bar, resetBar, track, inFocus } from "./bar.mjs";
+import {
+  rememberFailure,
+  clearFailure,
+  beforeProviderDispatch,
+} from "./provider-runtime.mjs";
+import { clearMark } from "./tools.mjs";
 import { residency } from "./residency.mjs";
 import { startTriggers, stopTriggers, triggerTool } from "./triggers.mjs";
 import { receiptFetch, receipts } from "./receipts-store.mjs";
@@ -70,9 +77,11 @@ let paused = false,
   locked = false;
 function startReminders() {
   if (!smoke && !locked && win && !win.isDestroyed())
-    startTriggers({ home, win, choose });
+    startTriggers({ home, win, choose, inFocus });
 }
 function disconnect() {
+  resetBar();
+  clearFailure();
   stopTriggers();
   clearDevice();
   resetPlan();
@@ -201,6 +210,15 @@ async function local(req, signal) {
     while (paused) {
       await delay(120, undefined, { signal });
     }
+    if (step.action === "grid") {
+      const summary = await run(
+        { type: "mark", text: "", grid: step.digits },
+        signal,
+      );
+      results.push({ summary });
+      if (req.checkpoint) await req.checkpoint(offset + results.length, false);
+      continue;
+    }
     if (extras.includes(step.action)) {
       const request = ipc.parse(extraRequest({ ...step, prompt: "" }));
       if (req.checkpoint && effects.includes(step.action))
@@ -262,6 +280,8 @@ import { queue } from "./queue.mjs";
 import { perform } from "./action.mjs";
 import { tools } from "./tools.mjs";
 async function run(req, signal) {
+  clearMark();
+  clearAnnotation();
   const providerCtx = {
     choose,
     confirm,
@@ -270,7 +290,10 @@ async function run(req, signal) {
     studio,
     home,
     safeStorage,
+    run,
   };
+  if (req.type === "bar")
+    return bar(req, { win, confirm, choose, signal, fail, native });
   if (req.type === "trigger")
     return triggerTool(req, { home, win, choose, confirm, signal });
   if (req.type === "receipts") return receipts(home, req);
@@ -552,6 +575,7 @@ async function run(req, signal) {
     );
     signal.throwIfAborted();
     await reserveCall(p, req.type, providerCtx);
+    await beforeProviderDispatch(req);
     signal.throwIfAborted();
     const opts = {
       baseURL: p.url,
@@ -601,7 +625,11 @@ async function run(req, signal) {
       maxOutputTokens: 2048,
       maxRetries: 0,
       abortSignal: signal,
-    }).catch(() => fail("chat"));
+    }).catch(() => {
+      if (req.type === "chat" && !signal.aborted)
+        rememberFailure(req, providerCtx);
+      return fail("chat");
+    });
     if (req.type === "plan") {
       const draft = answer.text.trim();
       if (draft.length > 600) fail("commands");
@@ -780,6 +808,8 @@ app
           );
         else if (req.type === "pause") paused = req.paused;
         else if (req.type === "stop") {
+          clearMark();
+          clearFailure();
           active?.abort();
           cancelChrome();
           clearAnnotation();
@@ -819,8 +849,10 @@ app
       "display-metrics-changed",
     ])
       screen.on(event, () => {
+        clearMark();
         if (!win.isDestroyed()) resize(win.getBounds().width > 242);
       });
+    if (!smoke) await track(win, home);
     await win.loadFile(index);
     startReminders();
     if (smoke) setTimeout(() => app.exit(1), 20000);

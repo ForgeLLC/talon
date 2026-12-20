@@ -93,6 +93,11 @@ for app in NSWorkspace.shared.runningApplications where app.activationPolicy == 
         guard let title = attr(w,"AXTitle") as? String, !title.isEmpty, title.utf16.count <= 320,
               let g = geometry(w) else { continue }
         let row = Window(token:String(i),app:name,title:title,pid:pid,x:g.x,y:g.y,width:g.width,height:g.height)
+        if req.action == "active",NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+           let focused = attr(root,"AXFocusedWindow"),CFEqual(focused,w) {
+            FileHandle.standardOutput.write(try JSONEncoder().encode(row))
+            exit(0)
+        }
         if rows.count < 100 { rows.append(row) }
         guard let target = req.target, row == target else { continue }
         guard windows.filter({attr($0,"AXTitle") as? String == title}).count == 1 else { exit(1) }

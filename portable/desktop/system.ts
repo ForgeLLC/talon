@@ -10,6 +10,13 @@ export const systemRequest = z.strictObject({
   type: z.literal("system"),
   action: z.enum([
     "windows",
+    "bookmark",
+    "returnWindow",
+    "pin",
+    "capability",
+    "eject",
+    "packages",
+    "packageOpen",
     "focus",
     "minimize",
     "left",
@@ -57,6 +64,8 @@ export const row = z.strictObject({
   name: z.string().max(800),
   kind: z.enum([
     "window",
+    "usb",
+    "package",
     "device",
     "sink",
     "stream",

@@ -122,8 +122,11 @@ export async function launchAlias(
   );
   return choose("Açma isteği iletildi.", "Launch requested.");
 }
+let bookmark;
+import { usbList, eject } from "./system-usb.mjs";
 const entries = new Map();
 export function clearSystem() {
+  bookmark = undefined;
   entries.clear();
 }
 const valid = (value) =>
@@ -240,6 +243,192 @@ export async function systemTool(
       Buffer.from(JSON.stringify(params)),
       signal,
     );
+
+  const packages = async () => {
+    if (mac) fail("invalid");
+    const results = [];
+    const fp = await run(
+      "flatpak",
+      "list",
+      "--app",
+      "--columns=application",
+    ).catch(() => "");
+    for (const app of fp.split("\n"))
+      if (/^[a-zA-Z][a-zA-Z0-9_-]*(?:\.[a-zA-Z0-9_-]+){2,}$/u.test(app))
+        results.push({ tool: "flatpak", app });
+    const snap = await run("snap", "list").catch(() => "");
+    for (const line of snap.split("\n").slice(1)) {
+      const app = line.split(/\s+/)[0];
+      if (
+        /^[a-z][a-z0-9-]*$/u.test(app) &&
+        (await lstat("/snap/bin/" + app).catch(() => null))
+      )
+        results.push({ tool: "snap", app });
+    }
+    return results;
+  };
+  if (action === "packages") {
+    await ask(
+      choose(
+        "Flatpak ve Snap uygulamalarını listele?",
+        "List Flatpak and Snap apps?",
+      ),
+    );
+    entries.clear();
+    for (const r of await packages()) add("package", r.tool + " · " + r.app, r);
+    return view(
+      list.length ? String(list.length) : choose("Kayıt yok.", "No entries."),
+    );
+  }
+  if (action === "packageOpen") {
+    const item = find(req.id, "package");
+    await ask(
+      choose("Uygulamayı aç?", "Launch application?") + "\n" + item.name,
+    );
+    if (
+      !(await packages()).some(
+        (p) => p.tool === item.data.tool && p.app === item.data.app,
+      )
+    )
+      fail("stale");
+    find(req.id, "package");
+    entries.clear();
+    const { spawn } = await import("node:child_process");
+    await new Promise((resolve, reject) => {
+      const proc = spawn("/usr/bin/" + item.data.tool, ["run", item.data.app], {
+        stdio: "ignore",
+        detached: true,
+      });
+      proc.once("spawn", () => {
+        proc.unref();
+        resolve();
+      });
+      proc.once("error", reject);
+    });
+    return accepted();
+  }
+  if (action === "bookmark") {
+    await ask(
+      choose(
+        "Üç saniye içinde anımsanacak pencereye geç.",
+        "Switch to the window to remember within three seconds.",
+      ),
+    );
+    await delay(3000, undefined, { signal });
+    const row = target.parse(
+      JSON.parse(await windowCall({ action: "active" })),
+    );
+    if (win.isFocused() || row.pid === process.pid || row.app === "Talon")
+      fail("stale");
+    bookmark = { row, until: Date.now() + 600000 };
+    entries.clear();
+    return view(
+      choose("Pencere anımsandı · ", "Window remembered · ") + row.title,
+    );
+  }
+  if (action === "returnWindow") {
+    const saved = bookmark;
+    if (!saved || Date.now() > saved.until) fail("stale");
+    await ask(
+      choose("Bu pencereye dön?", "Return to window?") + "\n" + saved.row.title,
+    );
+    if (saved !== bookmark || Date.now() > saved.until) fail("stale");
+    bookmark = undefined;
+    entries.clear();
+    const current = target
+      .array()
+      .parse(JSON.parse(await windowCall({ action: "list" })))
+      .filter((w) =>
+        ["pid", "token", "app", "title"].every((k) => w[k] === saved.row[k]),
+      );
+    if (
+      current.length !== 1 ||
+      (await windowCall({ action: "focus", target: current[0] })) !== "ok"
+    )
+      fail("stale");
+    return done();
+  }
+  if (action === "pin") {
+    if (mac) fail("invalid");
+    const item = find(req.id, "window");
+    await ask(
+      choose("10 saniye üstte tut?", "Keep above for ten seconds?") +
+        "\n" +
+        item.name,
+    );
+    find(req.id, "window");
+    entries.clear();
+    if ((await windowCall({ action: "pin", target: item.data })) !== "ok")
+      fail("verify");
+    return done();
+  }
+  if (action === "eject") {
+    const item = find(req.id, "usb");
+    await ask(
+      choose(
+        "USB diski güvenle çıkar? Kaydetmeyi ve aktarımları önce bitir.",
+        "Eject USB drive? Finish saving and transferring files first.",
+      ) +
+        "\n" +
+        item.name,
+    );
+    find(req.id, "usb");
+    entries.clear();
+    await eject(mac, item.data, run, signal);
+    return done();
+  }
+  if (action === "capability") {
+    const item = find(req.id, "app");
+    await ask(
+      choose(
+        "Desteklenen dosya türlerini oku?",
+        "Read declared file associations?",
+      ) +
+        "\n" +
+        item.name,
+    );
+    const path = item.data.path;
+    await stamp(path);
+    if (mac) {
+      const data = JSON.parse(
+        await run(
+          "plutil",
+          "-convert",
+          "json",
+          "-o",
+          "-",
+          join(path, "Contents", "Info.plist"),
+        ),
+      );
+      info(item.name + " · " + String(data.CFBundleShortVersionString || ""));
+      for (const r of (data.CFBundleDocumentTypes || []).slice(0, 70))
+        info(
+          [
+            r.CFBundleTypeRole,
+            r.CFBundleTypeName,
+            ...(r.CFBundleTypeExtensions || r.LSItemContentTypes || []),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+            .slice(0, 500),
+        );
+    } else {
+      const content = await readFile(path, "utf8");
+      for (const line of content.split(/\r?\n/)) {
+        if (line.startsWith("MimeType="))
+          for (const type of line.slice(9).split(";").filter(Boolean))
+            info(type);
+        if (line.startsWith("Actions=")) info(line.slice(8));
+      }
+    }
+    entries.clear();
+    return view(
+      choose(
+        "Uygulama bildirimi · Düzenleme, kaydetme ve dışa aktarma sınanmadı.",
+        "Declared associations · Editing, saving and exporting untested.",
+      ),
+    );
+  }
   const outputs = async () =>
     z
       .array(
@@ -265,7 +454,7 @@ export async function systemTool(
     if (!now.some((d) => d.id === item.data.id && d.name === item.data.name))
       fail("stale");
     find(req.id, "device");
-    clearSystem();
+    entries.clear();
     await windowCall({ action: "selectOutput", device: item.data.id });
     await delay(300, undefined, { signal });
     if (!(await outputs()).some((d) => d.id === item.data.id && d.selected))
@@ -330,7 +519,7 @@ export async function systemTool(
           : ""),
     );
     find(req.id, "window");
-    clearSystem();
+    entries.clear();
     const reply = await windowCall({
       action: moving ? "place" : action,
       target: item.data,
@@ -354,7 +543,7 @@ export async function systemTool(
     )
       fail("stale");
     find(req.id);
-    clearSystem();
+    entries.clear();
     if (routing)
       await run(
         "pactl",
@@ -391,7 +580,7 @@ export async function systemTool(
     );
     if (!(await queue()).includes(item.data.line)) fail("stale");
     find(req.id, "job");
-    clearSystem();
+    entries.clear();
     await run("lp", "-i", item.data.line.split(/\s/)[0], "-H", "resume");
     return accepted();
   }
@@ -435,7 +624,7 @@ export async function systemTool(
     }
     find(req.id);
     signal.throwIfAborted();
-    clearSystem();
+    entries.clear();
     await saveAliases(home, rows);
     return done();
   }
@@ -448,12 +637,12 @@ export async function systemTool(
     if (st.ino !== item.data.ino || st.mtimeMs !== item.data.time)
       fail("stale");
     find(req.id, "app");
-    clearSystem();
+    entries.clear();
     if (mac) await run("open", item.data.path);
     else await run("gio", "launch", item.data.path);
     return accepted();
   }
-  clearSystem();
+  entries.clear();
   if (action === "open") {
     const pick = await dialog.showOpenDialog(win, { properties: ["openFile"] });
     if (pick.canceled) fail("cancelled");
@@ -638,6 +827,8 @@ export async function systemTool(
       );
   }
   if (action === "devices") {
+    for (const d of await usbList(mac, run).catch(() => []))
+      add("usb", "USB · " + d.name + " · " + (d.mount || d.volume), d);
     for (const line of (mac
       ? await run("diskutil", "list", "external")
       : await run("lsblk", "-o", "NAME,SIZE,TYPE,TRAN,RM,MOUNTPOINT")

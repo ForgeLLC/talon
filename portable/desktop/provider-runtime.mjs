@@ -1,3 +1,9 @@
+import { drafts, reviewed, clearFailure } from "./provider-drafts.mjs";
+export {
+  clearFailure,
+  rememberFailure,
+  beforeProviderDispatch,
+} from "./provider-drafts.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -106,6 +112,11 @@ export async function reserveCall(p, kind, ctx) {
   permitted(p, ctx);
 }
 export async function routeProvider(req, ctx) {
+  if (reviewed(req)) {
+    permitted(req.target, ctx);
+    return req;
+  }
+  if (req.type === "chat") clearFailure();
   const route = ctx.studio.routes[req.type];
   const target = route
     ? ctx.studio.profiles.find((p) => p.label === route)?.target
@@ -135,6 +146,17 @@ async function readBytes(response, max, signal) {
 }
 export async function provider(raw, ctx, post = fetch) {
   const req = providerRequest.parse(raw);
+  if (
+    [
+      "drafts",
+      "enqueue",
+      "sendDraft",
+      "deleteDraft",
+      "openDraft",
+      "fallback",
+    ].includes(req.action)
+  )
+    return drafts(req, ctx, { id, get, save, secure, stored, find, permitted });
   const { home, studio, signal, choose, confirm, safeStorage } = ctx;
   const tts = req.action === "speak";
   const p = tts

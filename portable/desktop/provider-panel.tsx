@@ -99,36 +99,54 @@ export function ProviderPanel({ value, initial, tr, update }: Props) {
     <>
       <h2>{t("Görev yönlendirme", "Model routing")}</h2>
       <div className="studioPair">
-        {(["chat", "plan", "vision", "tts"] as const).map((kind, i) => (
-          <label key={kind}>
-            {
-              (tr
-                ? ["Sohbet", "Planlama", "Görüntü", "Seslendirme"]
-                : ["Chat", "Planning", "Vision", "Read aloud"])[i]
-            }
-            <select
-              value={value.routes[kind]}
-              onChange={(e) =>
-                update({ routes: { ...value.routes, [kind]: e.target.value } })
+        {(["chat", "plan", "vision", "tts", "fallback"] as const).map(
+          (kind, i) => (
+            <label key={kind}>
+              {
+                (tr
+                  ? [
+                      "Sohbet",
+                      "Planlama",
+                      "Görüntü",
+                      "Seslendirme",
+                      "Yedek sohbet",
+                    ]
+                  : [
+                      "Chat",
+                      "Planning",
+                      "Vision",
+                      "Read aloud",
+                      "Fallback chat",
+                    ])[i]
               }
-            >
-              <option value="">
-                {kind === "tts"
-                  ? t("Yerel ses", "System voice")
-                  : t("Etkin model", "Current model")}
-              </option>
-              {value.profiles
-                .filter(
-                  (p) =>
-                    kind !== "tts" ||
-                    ["compatible", "openai"].includes(p.target.protocol),
-                )
-                .map((p) => (
-                  <option key={p.label}>{p.label}</option>
-                ))}
-            </select>
-          </label>
-        ))}
+              <select
+                value={value.routes[kind]}
+                onChange={(e) =>
+                  update({
+                    routes: { ...value.routes, [kind]: e.target.value },
+                  })
+                }
+              >
+                <option value="">
+                  {kind === "fallback"
+                    ? t("Kapalı", "Disabled")
+                    : kind === "tts"
+                      ? t("Yerel ses", "System voice")
+                      : t("Etkin model", "Current model")}
+                </option>
+                {value.profiles
+                  .filter(
+                    (p) =>
+                      kind !== "tts" ||
+                      ["compatible", "openai"].includes(p.target.protocol),
+                  )
+                  .map((p) => (
+                    <option key={p.label}>{p.label}</option>
+                  ))}
+              </select>
+            </label>
+          ),
+        )}
       </div>
       {value.routes.tts && (
         <>

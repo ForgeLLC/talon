@@ -21,8 +21,167 @@ const snapshot = z.strictObject({
   title: label,
   items: z.array(item).max(100),
 });
+let layer;
+const geometry = z.strictObject({
+  x: z.number().min(-65536).max(65536),
+  y: z.number().min(-65536).max(65536),
+  width: z.number().positive().max(16384),
+  height: z.number().positive().max(16384),
+});
+export function locate(view, req, first) {
+  const current = snapshot.parse(view);
+  if (
+    first &&
+    (first.pid !== current.pid ||
+      first.app !== current.app ||
+      first.title !== current.title)
+  )
+    throw Error("stale");
+  const found = current.items.filter(
+    (item) => item.name === req.name && item.role === req.role,
+  );
+  if (found.length > 1) throw Error("ambiguous");
+  const control = found[0];
+  if (!control || (req.action === "wait" && !control.enabled)) return null;
+  return {
+    pid: current.pid,
+    title: current.title,
+    app: current.app,
+    control,
+    operation: req.action,
+  };
+}
+async function highlight(raw, signal) {
+  const rect = geometry.parse(raw);
+  if (process.env.XDG_SESSION_TYPE === "wayland") return false;
+  const { BrowserWindow, screen } = await import("electron");
+  signal.throwIfAborted();
+  const bounds = {
+    x: Math.floor(rect.x) - 3,
+    y: Math.floor(rect.y) - 3,
+    width: Math.ceil(rect.width) + 6,
+    height: Math.ceil(rect.height) + 6,
+  };
+  const display = screen.getDisplayMatching(bounds);
+  if (process.platform === "linux" && display.scaleFactor !== 1) return false;
+  const d = display.bounds;
+  if (
+    bounds.x + bounds.width <= d.x ||
+    bounds.y + bounds.height <= d.y ||
+    bounds.x >= d.x + d.width ||
+    bounds.y >= d.y + d.height
+  )
+    return false;
+  const overlay = (layer = new BrowserWindow({
+    ...bounds,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    frame: false,
+    transparent: true,
+    focusable: false,
+    show: false,
+    resizable: false,
+    webPreferences: {
+      sandbox: true,
+      nodeIntegration: false,
+      contextIsolation: true,
+      javascript: false,
+    },
+  }));
+  overlay.setIgnoreMouseEvents(true);
+  const close = () => {
+    if (!overlay.isDestroyed()) overlay.destroy();
+    if (layer === overlay) layer = undefined;
+  };
+  try {
+    await overlay.loadURL(
+      "data:text/html;charset=utf-8," +
+        encodeURIComponent(
+          "<!doctype html><style>body{margin:0;height:100vh;box-sizing:border-box;border:3px solid #91c5ff;box-shadow:inset 0 0 0 1px #0c1017;border-radius:6px}</style>",
+        ),
+    );
+    signal.throwIfAborted();
+    overlay.showInactive();
+    setTimeout(close, 2400);
+    return true;
+  } catch (e) {
+    close();
+    throw e;
+  }
+}
+async function findControl(
+  req,
+  { signal, win, choose, confirm, native, fail },
+) {
+  await confirm(
+    choose(
+      req.action === "reveal"
+        ? "Erişilebilir hedefe kaydır? Tıklama yapılmaz."
+        : "Etiketi yerel olarak bul? Tıklama yapılmaz.",
+      req.action === "reveal"
+        ? "Scroll the accessible target into view without clicking?"
+        : "Locate this label locally without clicking?",
+    ) +
+      "\n" +
+      req.name +
+      " · " +
+      req.role +
+      "\n" +
+      choose(
+        "3 saniye içinde pencereye geç.",
+        "Switch to the window within 3 seconds.",
+      ),
+  );
+  await delay(3000, undefined, { signal });
+  const timeout = AbortSignal.any([signal, AbortSignal.timeout(8000)]);
+  const mac = process.platform === "darwin";
+  const read = async (payload) => {
+    timeout.throwIfAborted();
+    if (win.isFocused()) throw Error("focus");
+    const result = await native(
+      mac ? join(process.resourcesPath, "talon-access") : "/usr/bin/python3",
+      mac ? [] : ["-I", join(process.resourcesPath, "access.py")],
+      Buffer.from(JSON.stringify(payload)),
+      timeout,
+    );
+    timeout.throwIfAborted();
+    return JSON.parse(result);
+  };
+  let first;
+  try {
+    for (let i = 0; i < 12; i++) {
+      const view = await read({ operation: req.action });
+      const target = locate(view, req, first);
+      first ??= view;
+      if (target) {
+        const rect = geometry.parse(await read(target));
+        const shown = await highlight(rect, timeout);
+        return (
+          target.app +
+          " · " +
+          target.control.name +
+          " · " +
+          Math.round(rect.x) +
+          ", " +
+          Math.round(rect.y) +
+          (shown
+            ? ""
+            : " · " +
+              choose("İşaretleme kullanılamıyor.", "Highlight unavailable."))
+        );
+      }
+      if (req.action !== "wait") break;
+      await delay(500, undefined, { signal: timeout });
+    }
+  } catch (e) {
+    return fail(e.message === "ambiguous" ? "ambiguous" : "stale");
+  }
+  return fail("stale");
+}
 let state;
 export function clearAccess() {
+  if (layer && !layer.isDestroyed()) layer.destroy();
+  layer = undefined;
   state = undefined;
 }
 export function reviewAccess(value) {
@@ -58,6 +217,8 @@ export async function accessTool(
 ) {
   const previous = state;
   clearAccess();
+  if (["locate", "wait", "reveal"].includes(req.action))
+    return findControl(req, { signal, win, choose, confirm, native, fail });
   let payload = {};
   if (req.action === "press") {
     const control = previous?.entries.get(req.id);

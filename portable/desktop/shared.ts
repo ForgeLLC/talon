@@ -1,3 +1,5 @@
+import { barRequest } from "./bar";
+import { accessRequest } from "./access-request";
 import { triggerRequest } from "./triggers";
 import { receiptRequest } from "./receipts";
 import { fileRequest } from "./organizer";
@@ -23,12 +25,8 @@ export const ipc = z.union([
     text: z.string().max(100),
     display: z.number().int().optional(),
   }),
-  z.strictObject({ type: z.literal("access"), action: z.literal("scan") }),
-  z.strictObject({
-    type: z.literal("access"),
-    action: z.literal("press"),
-    id: z.uuid(),
-  }),
+  barRequest,
+  accessRequest,
   z.strictObject({
     type: z.literal("snapshot"),
     display: z.number().int().optional(),
@@ -123,6 +121,10 @@ export const ipc = z.union([
   z.strictObject({ type: z.literal("pause"), paused: z.boolean() }),
   z.strictObject({
     type: z.literal("mark"),
+    grid: z
+      .string()
+      .regex(/^[1-9]{0,3}$/)
+      .optional(),
     display: z.number().int().optional(),
     text: z.string().max(120),
   }),
@@ -219,6 +221,11 @@ export function parseSteps(text: string) {
   if (parts.length > 12) throw Error("commands");
   const steps = parts.map((part) => {
     const value = part.trim().replace(/^(?:önce|first) /, "");
+    const grid = /^(?:ızgara|izgara|grid)(?: ([1-9](?: ?[1-9]){0,2}))?$/.exec(
+      value,
+    );
+    if (grid)
+      return { action: "grid", digits: (grid[1] ?? "").replaceAll(" ", "") };
     const action = commands.get(value);
     if (action) return { action };
     const wait = /^(?:wait (\d{1,5}) ms|(\d{1,5}) ms bekle)$/.exec(value);

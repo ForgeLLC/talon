@@ -1,3 +1,4 @@
+import { BarPanel } from "./BarPanel";
 import { Organizer } from "./OrganizerPanel";
 import { SystemTools } from "./SystemTools";
 import { BrowserPanel } from "./BrowserPanel";
@@ -147,6 +148,7 @@ export function ExtraTools({
         "Sistem",
         "Tarayıcı",
         "Dosyalar",
+        "Çubuk",
       ]
     : [
         "Assistant",
@@ -162,6 +164,7 @@ export function ExtraTools({
         "System",
         "Browser",
         "Files",
+        "Bar",
       ];
   return (
     <details
@@ -353,6 +356,9 @@ export function ExtraTools({
         </Tabs.Content>
         <Tabs.Content value="12">
           <Organizer tr={tr} busy={disabled} />
+        </Tabs.Content>
+        <Tabs.Content value="13">
+          <BarPanel tr={tr} busy={disabled} display={display} />
         </Tabs.Content>
       </Tabs.Root>
       <div role="status">{working ? t("İşleniyor…", "Working…") : message}</div>

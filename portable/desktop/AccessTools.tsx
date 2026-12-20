@@ -1,3 +1,4 @@
+import { roles } from "./access-request";
 import { useState } from "react";
 interface Control {
   id: string;
@@ -16,7 +17,9 @@ export function AccessTools({ tr, busy }: { tr: boolean; busy: boolean }) {
     [working, work] = useState(false),
     [filter, search] = useState("");
   const t = (a: string, b: string) => (tr ? a : b);
-  async function request(id?: string) {
+  const [role, pick] = useState<(typeof roles)[number]>("button"),
+    [target, setTarget] = useState("");
+  async function request(id?: string, action?: "locate" | "wait" | "reveal") {
     work(true);
     update(undefined);
     search("");
@@ -28,33 +31,40 @@ export function AccessTools({ tr, busy }: { tr: boolean; busy: boolean }) {
     );
     try {
       const r = await window.talon.request(
-        id
-          ? { type: "access", action: "press", id }
-          : { type: "access", action: "scan" },
+        action
+          ? { type: "access", action, role, name: target }
+          : id
+            ? { type: "access", action: "press", id }
+            : { type: "access", action: "scan" },
       );
       if (!r.ok) {
         show(
-          r.error === "cancelled"
-            ? t("İptal edildi.", "Cancelled.")
-            : r.error === "focus"
-              ? t(
-                  "Hedef pencereye geç ve tekrar dene.",
-                  "Switch to another window and retry.",
-                )
-              : r.error === "stale"
+          r.error === "ambiguous"
+            ? t(
+                "Aynı etikette birden fazla denetim var.",
+                "Multiple controls share this label.",
+              )
+            : r.error === "cancelled"
+              ? t("İptal edildi.", "Cancelled.")
+              : r.error === "focus"
                 ? t(
-                    "Hedef doğrulanamadı. Yeniden tara.",
-                    "Target not verified. Scan again.",
+                    "Hedef pencereye geç ve tekrar dene.",
+                    "Switch to another window and retry.",
                   )
-                : t(
-                    "macOS erişilebilirlik iznini veya Linux AT-SPI ve python3-pyatspi kurulumunu kontrol et.",
-                    "Check macOS Accessibility or Linux AT-SPI and python3-pyatspi.",
-                  ),
+                : r.error === "stale"
+                  ? t(
+                      "Hedef doğrulanamadı. Yeniden tara.",
+                      "Target not verified. Scan again.",
+                    )
+                  : t(
+                      "macOS erişilebilirlik iznini veya Linux AT-SPI ve python3-pyatspi kurulumunu kontrol et.",
+                      "Check macOS Accessibility or Linux AT-SPI and python3-pyatspi.",
+                    ),
         );
         return;
       }
       if (typeof r.value !== "string") throw Error();
-      if (id) {
+      if (id || action) {
         show(r.value);
         return;
       }
@@ -76,6 +86,62 @@ export function AccessTools({ tr, busy }: { tr: boolean; busy: boolean }) {
           "Field values are excluded. Only zoom and sidebar buttons can be approved for 60 seconds.",
         )}
       </small>
+      <label>
+        {t("Denetim rolü", "Control role")}
+        <select
+          disabled={busy || working}
+          value={role}
+          onChange={(e) => pick(roles[e.target.selectedIndex])}
+        >
+          {roles.map((r, i) => (
+            <option key={r} value={r}>
+              {tr
+                ? [
+                    "Düğme",
+                    "Sekme",
+                    "Grup",
+                    "Menü",
+                    "Alan",
+                    "Onay kutusu",
+                    "Bağlantı",
+                  ][i]
+                : r}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("Tam etiket", "Exact label")}
+        <input
+          value={target}
+          autoComplete="off"
+          maxLength={160}
+          onChange={(e) => setTarget(e.target.value)}
+        />
+      </label>
+      <nav>
+        {(["locate", "wait", "reveal"] as const).map((action, i) => (
+          <button
+            key={action}
+            disabled={busy || working || !target.trim()}
+            onClick={() => void request(undefined, action)}
+          >
+            {
+              (tr
+                ? [
+                    "Tıklamadan göster",
+                    "Etkinleşmesini bekle · 8 sn",
+                    "Hedefe kaydır",
+                  ]
+                : [
+                    "Show without clicking",
+                    "Wait until enabled · 8s",
+                    "Scroll into view",
+                  ])[i]
+            }
+          </button>
+        ))}
+      </nav>
       <nav>
         <button disabled={busy || working} onClick={() => void request()}>
           {t("Pencereyi tara", "Scan window")}

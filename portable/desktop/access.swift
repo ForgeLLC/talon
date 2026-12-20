@@ -18,6 +18,7 @@ struct Request: Decodable {
     let app: String?
     let title: String?
     let control: Control?
+    let operation: String?
 }
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
@@ -76,7 +77,29 @@ while cursor < nodes.count && items.count < 100 {
 }
 guard let current = window(), CFEqual(first,current), string(current,"AXTitle") == title,
       NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { exit(1) }
-if let control = request.control {
+func geometry(_ element: AXUIElement) -> CGRect? {
+    guard let origin = attribute(element,"AXPosition"), let size = attribute(element,"AXSize"),
+          CFGetTypeID(origin) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else {return nil}
+    var point = CGPoint.zero
+    var dimensions = CGSize.zero
+    guard AXValueGetValue(origin as! AXValue,.cgPoint,&point), AXValueGetValue(size as! AXValue,.cgSize,&dimensions) else {return nil}
+    return CGRect(origin:point,size:dimensions)
+}
+if let operation = request.operation, let control = request.control {
+    guard ["locate","wait","reveal"].contains(operation),let element = target,
+          items.filter({$0.name == control.name && $0.role == control.role}).count == 1 else {exit(1)}
+    if operation == "reveal" {
+        _ = AXUIElementPerformAction(element,"AXScrollToVisible" as CFString)
+        Thread.sleep(forTimeInterval:0.32)
+    }
+    guard let frame = geometry(element), let bounds = geometry(current), bounds.contains(frame), !frame.isEmpty,
+          roles[string(element,"AXRole")] == control.role, buttonName(element) == control.name,
+          operation != "wait" || attribute(element,"AXEnabled") as? Bool == true,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+          let latest = window(), CFEqual(current,latest), string(latest,"AXTitle") == title else {exit(1)}
+    let rect = ["x":frame.minX,"y":frame.minY,"width":frame.width,"height":frame.height]
+    FileHandle.standardOutput.write(try JSONEncoder().encode(rect))
+} else if let control = request.control {
     let permitted = ["Zoom In", "Zoom Out", "Show Sidebar", "Hide Sidebar", "Yakınlaştır", "Uzaklaştır", "Kenar Çubuğunu Göster", "Kenar Çubuğunu Gizle"]
     guard permitted.contains(where: { $0.caseInsensitiveCompare(control.name) == .orderedSame }),
           let element = target, control.role == "button", control.enabled,

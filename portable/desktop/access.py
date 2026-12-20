@@ -33,10 +33,10 @@ def focused():
     return matches[0]
 
 
-def describe(element, path):
+def describe(element, path, include_hidden=False):
     role = element.getRole()
     state = element.getState()
-    if role not in ROLES or not state.contains(at.STATE_SHOWING):
+    if role not in ROLES or (not include_hidden and not state.contains(at.STATE_SHOWING)):
         return None
     label = (element.name or "").strip()
     if not valid(label):
@@ -51,7 +51,7 @@ def main():
     pid, name, title = app.get_process_id(), app.name, window.name
     if not valid(name) or not valid(title):
         raise RuntimeError()
-    if request and (pid, name, title) != (request["pid"], request["app"], request["title"]):
+    if request.get('control') and (pid, name, title) != (request["pid"], request["app"], request["title"]):
         raise RuntimeError()
     items = []
     target = None
@@ -60,7 +60,7 @@ def main():
         role = element.getRole()
         if role in (at.ROLE_PASSWORD_TEXT, at.ROLE_DOCUMENT_WEB):
             continue
-        control = describe(element, path)
+        control = describe(element, path, request.get('operation') == 'reveal')
         if control:
             items.append(control)
             if control == request.get("control"):
@@ -73,10 +73,31 @@ def main():
             queue.append((element[index], path + [index]))
     if focused() != (app, window) or window.name != title:
         raise RuntimeError()
-    if not request:
+    if not request.get('control'):
         print(json.dumps(dict(pid=pid, app=name, title=title, items=items), ensure_ascii=False))
         return
     expected = request["control"]
+    operation = request.get("operation")
+    if operation:
+        if operation not in ("locate","wait","reveal") or target is None:
+            raise RuntimeError()
+        if sum(i["role"] == expected["role"] and i["name"] == expected["name"] for i in items) != 1:
+            raise RuntimeError()
+        if operation == "reveal" and not target.getState().contains(at.STATE_SHOWING):
+            from gi.repository import Atspi
+            import time
+            Atspi.Component.scroll_to(target, Atspi.ScrollType.ANYWHERE)
+            time.sleep(0.32)
+        if describe(target,expected["path"]) != expected or (operation == "wait" and not expected["enabled"]):
+            raise RuntimeError()
+        x,y,w,h=target.queryComponent().getExtents(at.DESKTOP_COORDS)
+        left,top,width,height=window.queryComponent().getExtents(at.DESKTOP_COORDS)
+        if x<left or y<top or w<=0 or h<=0 or x+w>left+width or y+h>top+height:
+            raise RuntimeError()
+        if focused() != (app,window) or window.name != title:
+            raise RuntimeError()
+        print(json.dumps(dict(x=x,y=y,width=w,height=h)))
+        return
     allowed = {"zoom in", "zoom out", "show sidebar", "hide sidebar", "yakınlaştır",
                "uzaklaştır", "kenar çubuğunu göster", "kenar çubuğunu gizle"}
     if expected["name"].casefold() not in allowed:

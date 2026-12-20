@@ -6,6 +6,7 @@ export const routes = z.strictObject({
   plan: label,
   vision: label,
   tts: label,
+  fallback: label,
 });
 export const price = z
   .strictObject({
@@ -13,7 +14,31 @@ export const price = z
     limit: z.number().min(0).max(1000000),
   })
   .refine((v) => !v.limit || v.perCall > 0);
+export const draftInfo = z.strictObject({
+  id: z.uuid(),
+  target: profile,
+  at: z.number().int(),
+  pending: z.boolean(),
+});
 export const providerRequest = z.union([
+  z.strictObject({ type: z.literal("provider"), action: z.literal("drafts") }),
+  z.strictObject({
+    type: z.literal("provider"),
+    action: z.literal("enqueue"),
+    target: profile,
+    text: z.string().trim().min(1).max(6000),
+    key: z.string().max(1200),
+  }),
+  z.strictObject({
+    type: z.literal("provider"),
+    action: z.literal("fallback"),
+    text: z.string().trim().min(1).max(6000),
+  }),
+  z.strictObject({
+    type: z.literal("provider"),
+    action: z.enum(["openDraft", "sendDraft", "deleteDraft"]),
+    id: z.uuid(),
+  }),
   z.strictObject({
     type: z.literal("provider"),
     action: z.enum(["inspect", "remove", "probe"]),

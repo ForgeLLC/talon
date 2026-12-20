@@ -57,3 +57,23 @@ test("AX expired and unapproved selection never reaches native helper", async ()
   );
   await assert.rejects(accessTool({ action: "scan" }, opts), /declined/);
 });
+import { locate } from "../portable/desktop/access.mjs";
+test("Exact role and label locate blocks duplicates, disabled wait targets and changed windows", () => {
+  const req = { action: "wait", name: "Zoom In", role: "button" };
+  assert.equal(locate(view, req).control.name, "Zoom In");
+  assert.equal(
+    locate({ ...view, items: [{ ...control, enabled: false }] }, req),
+    null,
+  );
+  assert.equal(locate(view, { ...req, role: "tab" }), null);
+  assert.equal(locate(view, { ...req, name: "Zoom" }), null);
+  assert.throws(
+    () => locate({ ...view, items: [control, control] }, req),
+    /ambiguous/,
+  );
+  assert.throws(() => locate({ ...view, pid: 999 }, req, view), /stale/);
+  assert.throws(
+    () => locate({ ...view, title: "changed" }, req, view),
+    /stale/,
+  );
+});

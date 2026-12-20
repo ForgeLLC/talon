@@ -121,7 +121,7 @@ export function stopTriggers() {
   clearTimeout(monitor?.timer);
   monitor = undefined;
 }
-export function startTriggers({ home, win, choose }) {
+export function startTriggers({ home, win, choose, inFocus = () => false }) {
   stopTriggers();
   const active = (monitor = {
     controller: new AbortController(),
@@ -169,7 +169,7 @@ export function startTriggers({ home, win, choose }) {
         }),
       );
       initial = false;
-      if (!signal.aborted && dueIds.length) {
+      if (!signal.aborted && dueIds.length && !inFocus()) {
         const { Notification, dialog } = await import("electron");
         if (signal.aborted || win.isDestroyed()) return;
         const note = dueIds.some((e) => e.error)

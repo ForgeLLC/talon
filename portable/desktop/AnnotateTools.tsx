@@ -8,6 +8,7 @@ interface Props {
   run: (request: Request) => Promise<void>;
 }
 export function AnnotateTools({ display, tr, disabled, run }: Props) {
+  const [grid, setGrid] = useState("");
   const [label, setLabel] = useState("");
   const t = (a: string, b: string) => (tr ? a : b);
   const start = (mode: "pen" | "arrow" | "label") =>
@@ -55,6 +56,29 @@ export function AnnotateTools({ display, tr, disabled, run }: Props) {
           {t("Yerleştir", "Place")}
         </button>
       </nav>
+      <nav>
+        <label>
+          {t("Izgara · 1–9", "Grid · 1–9")}
+          <input
+            inputMode="numeric"
+            maxLength={3}
+            value={grid}
+            onChange={(e) => setGrid(e.target.value.replace(/[^1-9]/g, ""))}
+          />
+        </label>
+        <button
+          disabled={disabled}
+          onClick={() => void run({ type: "mark", display, text: "", grid })}
+        >
+          {t("Izgarayı göster", "Show grid")}
+        </button>
+      </nav>
+      <small>
+        {t(
+          "Sesli örnek · ızgara 1 5. İlk hücrenin ortasına yaklaşır, tıklama yapmaz.",
+          "Say grid 1 5 to narrow to the middle of the first cell. No click is sent.",
+        )}
+      </small>
     </div>
   );
 }

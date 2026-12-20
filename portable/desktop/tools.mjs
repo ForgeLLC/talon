@@ -1,3 +1,4 @@
+import { gridPage } from "./grid.mjs";
 import { BrowserWindow, dialog, screen, session } from "electron";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -6,6 +7,10 @@ import { z } from "zod";
 import { address, pageTool } from "./browser-page.mjs";
 const windows = new Map();
 let selected, overlay;
+export function clearMark() {
+  if (overlay && !overlay.isDestroyed()) overlay.destroy();
+  overlay = undefined;
+}
 export function closeTools() {
   for (const w of windows.values()) if (!w.isDestroyed()) w.destroy();
   windows.clear();
@@ -104,13 +109,20 @@ export async function tools(req, { win, signal, home, choose, confirm, fail }) {
       /[<>&]/g,
       (c) => "&#" + c.charCodeAt(0) + ";",
     );
-    const html = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'"><style>body{margin:0;display:grid;place-items:center;height:100vh}div{border:3px solid #91c5ff;border-radius:16px;width:30vw;height:22vh;box-shadow:0 0 0 2px #0c1017}p{background:#0c1017;color:#f3f7ff;font:18px system-ui;padding:10px;overflow-wrap:anywhere;margin:0;border-radius:12px}</style><div><p>${text || "Talon"}</p></div>`;
+    const html =
+      req.grid !== undefined
+        ? gridPage(req.grid)
+        : `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline'"><style>body{margin:0;display:grid;place-items:center;height:100vh}div{border:3px solid #91c5ff;border-radius:16px;width:30vw;height:22vh;box-shadow:0 0 0 2px #0c1017}p{background:#0c1017;color:#f3f7ff;font:18px system-ui;padding:10px;overflow-wrap:anywhere;margin:0;border-radius:12px}</style><div><p>${text || "Talon"}</p></div>`;
     try {
       await layer.loadURL(
         "data:text/html;charset=utf-8," + encodeURIComponent(html),
       );
       signal.throwIfAborted();
       layer.showInactive();
+      if (req.grid !== undefined) {
+        setTimeout(close, 12000);
+        return choose("Izgara · 12 saniye", "Grid · 12 seconds");
+      }
       setTimeout(close, 4500);
       return choose(
         "İşaret 4,5 saniye görünür.",

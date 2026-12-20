@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+import signal
 import time
 
 
@@ -34,15 +35,20 @@ def main():
     if req["action"] == "list":
         print(json.dumps(rows, ensure_ascii=False))
         return
+    if req["action"] == "active":
+        token = int(run("xdotool", "getactivewindow"))
+        print(json.dumps(next(row for row in rows if int(row["token"], 16) == token), ensure_ascii=False))
+        return
     target = req["target"]
     if target not in rows:
         raise RuntimeError("stale")
     token = target["token"]
     wid = str(int(token, 16))
 
-    def verify():
+    def verify(restoring=False):
         row = next((r for r in windows() if r["token"] == token), None)
-        if row is None or any(row[k] != target[k] for k in ("title", "app", "pid")):
+        keys = ("app", "pid") if restoring and target["pid"] > 0 else ("title", "app", "pid")
+        if row is None or any(row[k] != target[k] for k in keys):
             raise RuntimeError("changed")
         return row
 
@@ -59,6 +65,30 @@ def main():
         verify()
         if "_NET_WM_STATE_HIDDEN" not in run("xprop", "-id", token, "_NET_WM_STATE"):
             raise RuntimeError("minimize")
+    elif action == "pin":
+        above = "_NET_WM_STATE_ABOVE"
+
+        def pinned():
+            return above in run("xprop", "-id", token, "_NET_WM_STATE")
+
+        def stop(*_):
+            raise SystemExit(1)
+
+        if not pinned():
+            signal.signal(signal.SIGTERM, stop)
+            try:
+                run("wmctrl", "-ir", token, "-b", "add,above")
+                time.sleep(0.2)
+                if not pinned():
+                    raise RuntimeError("pin")
+                time.sleep(9.8)
+            finally:
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                verify(restoring=True)
+                run("wmctrl", "-ir", token, "-b", "remove,above")
+                time.sleep(.2)
+                if pinned():
+                    raise RuntimeError("restore")
     elif action == "place":
         bounds = req["bounds"]
         run("wmctrl", "-ir", token, "-b", "remove,maximized_vert,maximized_horz")
