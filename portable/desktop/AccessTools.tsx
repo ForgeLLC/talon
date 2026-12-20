@@ -5,6 +5,7 @@ interface Control {
   role: string;
   name: string;
   actionable: boolean;
+  writable: boolean;
 }
 interface View {
   app: string;
@@ -19,7 +20,11 @@ export function AccessTools({ tr, busy }: { tr: boolean; busy: boolean }) {
   const t = (a: string, b: string) => (tr ? a : b);
   const [role, pick] = useState<(typeof roles)[number]>("button"),
     [target, setTarget] = useState("");
-  async function request(id?: string, action?: "locate" | "wait" | "reveal") {
+  async function request(
+    id?: string,
+    action?: "locate" | "wait" | "reveal",
+    text?: string,
+  ) {
     work(true);
     update(undefined);
     search("");
@@ -34,7 +39,9 @@ export function AccessTools({ tr, busy }: { tr: boolean; busy: boolean }) {
         action
           ? { type: "access", action, role, name: target }
           : id
-            ? { type: "access", action: "press", id }
+            ? text
+              ? { type: "access", action: "write", id, text }
+              : { type: "access", action: "press", id }
             : { type: "access", action: "scan" },
       );
       if (!r.ok) {
@@ -82,8 +89,8 @@ export function AccessTools({ tr, busy }: { tr: boolean; busy: boolean }) {
       <summary>{t("Pencere denetimleri", "Window controls")}</summary>
       <small>
         {t(
-          "Alan değerleri okunmaz. Yalnızca yakınlaştırma ve kenar çubuğu düğmeleri için 60 saniye boyunca onay verebilirsin.",
-          "Field values are excluded. Only zoom and sidebar buttons can be approved for 60 seconds.",
+          "Tarama yalnızca etiketleri okur. 60 saniye içinde boş alana yazmayı veya görünüm düğmesini onayla. Yazılan metin yerel olarak doğrulanır.",
+          "Scans exclude values. Approve empty field entry or view buttons within 60 seconds. Writes are verified locally.",
         )}
       </small>
       <label>
@@ -196,7 +203,31 @@ export function AccessTools({ tr, busy }: { tr: boolean; busy: boolean }) {
                     : item.role}{" "}
                   ·{" "}
                 </small>
-                {item.actionable ? (
+                {item.writable ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const value = String(
+                        new FormData(e.currentTarget).get("field") ?? "",
+                      ).trim();
+                      if (value) void request(item.id, undefined, value);
+                    }}
+                  >
+                    <label>
+                      {item.name}
+                      <input
+                        name="field"
+                        required
+                        maxLength={128}
+                        autoComplete="off"
+                        disabled={busy || working}
+                      />
+                    </label>
+                    <button disabled={busy || working} type="submit">
+                      {t("Boşsa yaz", "Write if empty")}
+                    </button>
+                  </form>
+                ) : item.actionable ? (
                   <button
                     disabled={busy || working}
                     onClick={() => void request(item.id)}

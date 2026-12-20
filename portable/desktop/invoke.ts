@@ -25,7 +25,11 @@ export async function invoke(
   };
   switch (command) {
     case "copy_text":
-      return send({ type: "copy", text: z.string().parse(args.text) });
+      return send({
+        type: "copy",
+        mark: z.uuid().parse(await send({ type: "copyMark" })),
+        text: z.string().parse(args.text),
+      });
 
     case "office_cancel":
       return send({ type: "stop" });

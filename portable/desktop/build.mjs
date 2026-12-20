@@ -80,6 +80,7 @@ if (process.argv.includes("--test")) {
     resolve("portable/desktop/requirements.txt"),
     join(tools, "talon-action"),
     join(tools, "whisper-cli"),
+    join(tools, "talon-voice"),
     resolve("runtime/LICENSE-Whisper"),
     resolve("runtime/LICENSE-whisper.cpp"),
   ];

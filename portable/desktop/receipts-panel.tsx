@@ -13,6 +13,9 @@ export function ReceiptsPanel({
     [error, notify] = useState(""),
     [filter, setFilter] = useState("");
   const labels: Record<Receipt["kind"], string> = {
+    navigation: t("Tarayıcıya iletilen adres", "Browser handoff"),
+    residency: t("Yerel model yönetimi", "Local model management"),
+    oauth: t("Google yetkilendirmesi", "Google authorization"),
     chat: t("Sohbet · Metin", "Chat · Text"),
     plan: t("Plan · Metin", "Plan · Text"),
     vision: t("Görüntü ve metin", "Image and text"),
@@ -55,8 +58,8 @@ export function ReceiptsPanel({
       <h2>{t("Veri akışı makbuzları", "Transfer receipts")}</h2>
       <small>
         {t(
-          "Bu alandaki son 100 model, ses ve Whisper indirme isteği. Yalnız ilk hedef, veri türü, saat ve HTTP yanıtı saklanır. Yanıt kodu işlemin tamamlandığını kanıtlamaz.",
-          "Last 100 model, voice and Whisper download requests in this workspace. Only the initial host, data category, time and HTTP result are kept. HTTP status does not prove task completion.",
+          "Bu alandaki son 100 bağlantı ve tarayıcıya iletilen adres. Yalnız ilk hedef, veri türü, saat ve sonuç saklanır. Yanıt kodu işlemin tamamlandığını kanıtlamaz.",
+          "Last 100 recorded requests and browser handoffs in this workspace. Only the initial host, category, time and status are kept. HTTP status does not prove task completion.",
         )}
       </small>
       {!history && (
@@ -116,11 +119,13 @@ export function ReceiptsPanel({
             <br />
             <small>
               {new Date(r.at).toLocaleString(tr ? "tr-TR" : "en-US")} ·{" "}
-              {r.status === "cancelled"
-                ? t("İptal", "Cancelled")
-                : r.status === "network"
-                  ? t("Bağlantı hatası", "Network failure")
-                  : "HTTP " + r.status}
+              {r.status === "handoff"
+                ? t("Tarayıcıya iletildi", "Handed to browser")
+                : r.status === "cancelled"
+                  ? t("İptal", "Cancelled")
+                  : r.status === "network"
+                    ? t("Bağlantı hatası", "Network failure")
+                    : "HTTP " + r.status}
             </small>
           </div>
         ))}

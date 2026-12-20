@@ -10,6 +10,9 @@ interface Props {
 }
 export function SpeechServices({ tr, busy, offline, write }: Props) {
   const t = (a: string, b: string) => (tr ? a : b);
+  const [client, setClient] = useState(""),
+    [password, setPassword] = useState(""),
+    [useSaved, useVault] = useState(false);
   const [index, pick] = useState(3),
     [url, endpoint] = useState<string>(catalog[3][3]),
     [key, secret] = useState(""),
@@ -94,6 +97,44 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
       fail();
     }
   }
+  async function authorize(action: "googleConnect" | "googleForget") {
+    const id = ++pending.current;
+    inFlight.current = true;
+    submit(true);
+    tell(t("Onay bekleniyor…", "Awaiting approval…"));
+    try {
+      const r = await window.talon.request({
+        type: "speechService",
+        action,
+        target: { url, name, model, protocol: "stt-" + kind + "-" + language },
+        client,
+        secret: password,
+      });
+      if (id !== pending.current) return;
+      if (!r.ok) throw Error();
+      useVault(action === "googleConnect");
+      secret("");
+      tell(
+        action === "googleConnect"
+          ? t("Google bağlantısı kaydedildi.", "Google authorization saved.")
+          : t("Yerel yetki silindi.", "Local credentials removed."),
+      );
+    } catch {
+      if (id === pending.current)
+        tell(
+          t(
+            "İstemci bilgilerini, adresi, yetkiyi ve kasayı kontrol et.",
+            "Check client credentials, endpoint, consent and vault.",
+          ),
+        );
+    } finally {
+      inFlight.current = false;
+      if (id === pending.current) {
+        submit(false);
+        setPassword("");
+      }
+    }
+  }
   async function send() {
     const id = ++pending.current;
     inFlight.current = true;
@@ -106,6 +147,7 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
       const r = await window.talon.request({
         type: "speechService",
         wav,
+        useSaved: kind === "chirp" && useSaved,
         key,
         target: {
           url,
@@ -167,6 +209,8 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
             onChange={(e) => {
               const i = Number(e.target.value);
               pick(i);
+              useVault(false);
+              setPassword("");
               endpoint(catalog[i][3]);
               secret("");
               setCustom("");
@@ -197,11 +241,67 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
             readOnly={kind !== "gateway" && !!fixed}
             onChange={(e) => {
               endpoint(e.target.value);
+              useVault(false);
               secret("");
             }}
           />
         </label>
+        {kind === "chirp" && (
+          <details>
+            <summary>Google OAuth</summary>
+            <small>
+              {t(
+                "Bu adres ve dil için Google Cloud masaüstü istemcisi. Yerel kaydı kaldırmak Google iznini iptal etmez.",
+                "Google Cloud desktop client for this endpoint and language. Removing local credentials does not revoke Google consent.",
+              )}
+            </small>
+            <label>
+              Client ID
+              <input
+                value={client}
+                maxLength={256}
+                onChange={(e) => setClient(e.target.value)}
+              />
+            </label>
+            <label>
+              Client secret
+              <input
+                type="password"
+                autoComplete="off"
+                value={password}
+                maxLength={1024}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+            <nav>
+              <button
+                disabled={offline || !client || !url}
+                onClick={() => authorize("googleConnect")}
+              >
+                {t("Google ile bağlan", "Connect Google")}
+              </button>
+              <button disabled={!url} onClick={() => authorize("googleForget")}>
+                {t("Yerel yetkiyi sil", "Forget credentials")}
+              </button>
+            </nav>
+            <label>
+              <input
+                type="checkbox"
+                checked={useSaved}
+                onChange={(e) => {
+                  useVault(e.target.checked);
+                  secret("");
+                }}
+              />
+              {t(
+                "Kayıtlı yetkiyi yenile ve kullan",
+                "Refresh and use saved Google authorization",
+              )}
+            </label>
+          </details>
+        )}
         <input
+          disabled={kind === "chirp" && useSaved}
           aria-label={t("Oturumluk anahtar", "Session key")}
           autoComplete="off"
           type="password"
@@ -271,7 +371,7 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
             !wav ||
             !url ||
             !(model || custom) ||
-            (!key && kind !== "gateway")
+            (!key && kind !== "gateway" && !(kind === "chirp" && useSaved))
           }
           onClick={() => void send()}
         >

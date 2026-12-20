@@ -18,6 +18,7 @@ export function TriggersPanel({
     [message, tell] = useState(""),
     [working, work] = useState(false),
     [selected, select] = useState(""),
+    [title, setTitle] = useState(""),
     [time, at] = useState("09:00"),
     [ask, setAsk] = useState(true);
   const id = available.find((r) => r.id === selected)?.id ?? available[0]?.id;
@@ -128,13 +129,35 @@ export function TriggersPanel({
           {t("Önerileri yenile", "Refresh reminders")}
         </button>
       </nav>
+      <nav>
+        <label>
+          {t("Tam pencere başlığı", "Exact window title")}
+          <input
+            value={title}
+            maxLength={140}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <button
+          disabled={disabled || title.trim().length < 2}
+          onClick={() => run({ type: "trigger", action: "window", id, title })}
+        >
+          {t("Pencere açılınca öner", "Suggest when window opens")}
+        </button>
+      </nav>
       <small role="status">{message}</small>
       {saved.map((item) => (
         <nav key={item.id}>
           <strong>
             {available.find((r) => r.id === item.id)?.definition.name}
           </strong>
-          <small>{item.kind === "time" ? item.at : item.folder}</small>
+          <small>
+            {item.kind === "time"
+              ? item.at
+              : item.kind === "window"
+                ? item.title
+                : item.folder}
+          </small>
           {item.pending && (
             <button
               disabled={disabled}

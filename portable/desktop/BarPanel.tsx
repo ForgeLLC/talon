@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { z } from "zod";
-import { barView, type barRequest } from "./bar";
+import { recallKeys, dockWidths, barView, type barRequest } from "./bar";
 export function BarPanel({
   tr,
   busy,
@@ -11,6 +11,8 @@ export function BarPanel({
   display?: number;
 }) {
   const [info, set] = useState<z.infer<typeof barView>>(),
+    [width, size] = useState<(typeof dockWidths)[number]>(820),
+    [system, mute] = useState(false),
     [error, show] = useState(false),
     [pending, wait] = useState(false);
   const t = (a: string, b: string) => (tr ? a : b);
@@ -19,7 +21,9 @@ export function BarPanel({
     try {
       const result = await window.talon.request(req);
       if (!result.ok || typeof result.value !== "string") throw Error();
-      set(barView.parse(JSON.parse(result.value)));
+      const next = barView.parse(JSON.parse(result.value));
+      set(next);
+      size(next.width);
       show(false);
     } catch {
       show(true);
@@ -45,6 +49,55 @@ export function BarPanel({
         <button onClick={() => run({ type: "bar", action: "locate", display })}>
           {t("Seçilen ekrana taşı", "Move to selected display")}
         </button>
+        <label>
+          {t("Panel genişliği", "Panel width")}
+          <select
+            value={width}
+            onChange={(e) => size(dockWidths[e.target.selectedIndex])}
+          >
+            {dockWidths.map((w) => (
+              <option key={w}>{w}</option>
+            ))}
+          </select>
+        </label>
+        {(["top", "bottom"] as const).map((edge) => (
+          <button
+            key={edge}
+            onClick={() =>
+              run({ type: "bar", action: "layout", edge, width, display })
+            }
+          >
+            {edge === "top"
+              ? t("Üste yerleştir", "Dock top")
+              : t("Alta yerleştir", "Dock bottom")}
+          </button>
+        ))}
+      </nav>
+      <nav>
+        <label>
+          {t("Kısayolu etkinleştir", "Enable shortcut")}
+          <select
+            value={info?.shortcut ? info.key : ""}
+            onChange={(e) =>
+              void run(
+                e.target.selectedIndex
+                  ? {
+                      type: "bar",
+                      action: "shortcut",
+                      key: recallKeys[e.target.selectedIndex - 1],
+                    }
+                  : { type: "bar", action: "disable" },
+              )
+            }
+          >
+            <option value="">{t("Kapalı", "Off")}</option>
+            {recallKeys.map((k) => (
+              <option key={k} value={k}>
+                Ctrl/Cmd + Shift + {k}
+              </option>
+            ))}
+          </select>
+        </label>
         <button
           aria-pressed={info?.shortcut ?? false}
           onClick={() =>
@@ -54,7 +107,7 @@ export function BarPanel({
             })
           }
         >
-          {t("Çubuğa dön", "Recall bar")} · Ctrl/Cmd + Shift + Space
+          {t("Çubuğa dön", "Recall bar")} · {info?.key ?? "Space"}
         </button>
       </nav>
       <p>
@@ -64,10 +117,22 @@ export function BarPanel({
         )}
       </p>
       <nav>
+        {info?.gnome && (
+          <label>
+            <input
+              type="checkbox"
+              checked={system}
+              onChange={(e) => mute(e.target.checked)}
+            />
+            {t("GNOME bildirimlerini de gizle", "Also hide GNOME banners")}
+          </label>
+        )}
         {([15, 25, 50, 0] as const).map((minutes) => (
           <button
             key={minutes}
-            onClick={() => run({ type: "bar", action: "focus", minutes })}
+            onClick={() =>
+              run({ type: "bar", action: "focus", minutes, system })
+            }
           >
             {minutes ? minutes + t(" dk", " min") : t("Bitir", "End")}
           </button>
@@ -76,6 +141,17 @@ export function BarPanel({
           {t("Bildirim ayarları", "Notification settings")}
         </button>
       </nav>
+      {info?.restoreFailed && (
+        <p role="alert">
+          {t(
+            "GNOME bildirim ayarını kontrol et.",
+            "Check GNOME banner settings.",
+          )}
+        </p>
+      )}
+      {info?.system && info.until > 0 && (
+        <small>{t("GNOME bildirimleri gizli", "GNOME banners hidden")}</small>
+      )}
       <p role="status">
         {error
           ? t(

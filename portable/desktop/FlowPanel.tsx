@@ -50,6 +50,10 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
           "Ses ayarları",
           "Ağ ayarları",
           "Klavye ayarları",
+          "Çizim uygulaması",
+          "Dosya yöneticisi",
+          "Chrome",
+          "Edge",
         ]
       : [
           "Question",
@@ -79,6 +83,10 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
           "Audio settings",
           "Network settings",
           "Keyboard settings",
+          "Drawing app",
+          "File manager",
+          "Chrome",
+          "Edge",
         ])[actions.indexOf(a)];
   const branch = (a: Step["when"]) =>
     (tr
@@ -167,6 +175,21 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
                   {t("Sürümleri karşılaştır", "Compare versions")} ·{" "}
                   {prior.definition.name} v{prior.revision}
                 </summary>
+                <button
+                  disabled={blocked || prior.pending}
+                  onClick={() =>
+                    send({
+                      type: "flow",
+                      action: "save",
+                      definition: prior.definition,
+                    })
+                  }
+                >
+                  {t(
+                    "Önceki sürümü ayrı kopya olarak aç",
+                    "Open previous revision as a separate copy",
+                  )}
+                </button>
                 {Array.from(
                   {
                     length: Math.max(

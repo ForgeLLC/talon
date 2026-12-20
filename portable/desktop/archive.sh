@@ -23,6 +23,7 @@ fi
 test -s "$resources/extension/manifest.json"
 test -x "$resources/talon-action"
 test -x "$resources/whisper-cli"
+test -x "$resources/talon-voice"
 test -s "$resources/office.py"
 test -s "$resources/organize.py"
 test -s "$resources/office_cli.py"

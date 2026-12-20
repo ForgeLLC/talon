@@ -58,6 +58,30 @@ export async function drafts(
       signal,
     );
   signal.throwIfAborted();
+  if (["summarize", "translate", "proofread"].includes(req.action)) {
+    const target = routed(req.action);
+    if (!target) throw Error("profile");
+    permitted(target, ctx);
+    const instructions = {
+      summarize: ctx.choose(
+        "Aşağıdaki metni Türkçe özetle.",
+        "Summarize this text in English.",
+      ),
+      translate: ctx.choose(
+        "Aşağıdaki metni Türkçeye çevir.",
+        "Translate this text into English.",
+      ),
+      proofread: ctx.choose(
+        "Aşağıdaki metnin yalnız yazım hatalarını düzelt.",
+        "Correct only the spelling in this text.",
+      ),
+    };
+    return send(
+      target,
+      instructions[req.action] + "\n\n" + req.text,
+      await stored(target, ctx),
+    );
+  }
   if (req.action === "fallback") {
     const previous = ticket;
     clearFailure();

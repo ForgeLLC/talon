@@ -49,7 +49,7 @@ test("Receipts contain host and HTTP status without port, path, query or content
   ]);
   assert.doesNotMatch(
     await readFile(file, "utf8"),
-    /secret|private|token|8080|hidden|authorization/,
+    /secret|private|token|:8080|hidden|authorization/,
   );
 });
 test("History off does not create logs, old receipts remain readable until cleared", async (t) => {

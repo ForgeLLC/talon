@@ -18,9 +18,14 @@ test("Opt-in reminders persist without executing steps, skip or flag missed days
     bundle: true,
     outfile,
   });
-  const { triggerTool, due, newStable, nextLocal } = await import(
-    pathToFileURL(outfile).href
-  );
+  const {
+    triggerTool,
+    windowAppeared,
+    linuxTitles,
+    due,
+    newStable,
+    nextLocal,
+  } = await import(pathToFileURL(outfile).href);
   const id = randomUUID(),
     file = join(home, "flows.json");
   const initial = JSON.stringify([
@@ -43,6 +48,23 @@ test("Opt-in reminders persist without executing steps, skip or flag missed days
         { home, signal: new AbortController().signal },
       ),
     );
+  assert.deepEqual(
+    [
+      ...linuxTitles(
+        "0xFE312  -1    desktop   Açık dosya\n0x04200 0 host Talon",
+      ),
+    ],
+    ["Açık dosya", "Talon"],
+  );
+  const states = new Map(),
+    windowItem = { title: "Demo", pending: false, id };
+  const visible = new Set(["Demo"]),
+    empty = new Set();
+  assert.equal(windowAppeared(states, windowItem, visible, true), false);
+  assert.equal(windowAppeared(states, windowItem, empty, false), false);
+  assert.equal(windowAppeared(states, windowItem, visible, false), true);
+  assert.equal(windowAppeared(states, windowItem, visible, false), false);
+  await assert.rejects(call({ action: "window", id, title: "" }));
   const req = { action: "time", id, at: "13:30", missed: "ask" };
   await assert.rejects(call({ ...req, at: "24:00" }));
   await assert.rejects(call({ ...req, id: randomUUID() }));

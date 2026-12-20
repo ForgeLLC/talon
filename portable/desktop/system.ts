@@ -10,6 +10,7 @@ export const systemRequest = z.strictObject({
   type: z.literal("system"),
   action: z.enum([
     "windows",
+    "tile",
     "bookmark",
     "returnWindow",
     "pin",
@@ -43,6 +44,7 @@ export const systemRequest = z.strictObject({
     "readiness",
   ]),
   alias: aliasName.optional(),
+  ids: z.array(z.uuid()).min(2).max(6).optional(),
   id: z.uuid().optional(),
   display: z.number().int().optional(),
   level: z.number().int().min(0).max(100).optional(),

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { inspectPage, combine } from "../../extension/read.js";
 import { approvedTarget } from "../../extension/target.js";
 
@@ -117,6 +118,10 @@ export async function pageTool(
   const prompts = {
     read: choose("Sayfanın metnini oku?", "Read the page text?"),
     links: choose("Görünür bağlantıları listele?", "List visible links?"),
+    watchMeeting: choose(
+      "Mikrofon durumundaki değişimi en çok 30 saniye izle? Ses kaydedilmez.",
+      "Wait up to 30 seconds for a microphone status change? No audio is recorded.",
+    ),
     meeting: choose("Görüşme denetimlerini oku?", "Inspect meeting controls?"),
     table: choose("İlk tabloyu al?", "Extract the first table?"),
     pages: choose(
@@ -181,6 +186,20 @@ export async function pageTool(
     }
     check();
     return JSON.stringify({ origin, table });
+  }
+  if (action === "watchMeeting") {
+    const prior = await run("meeting");
+    check();
+    const until = Date.now() + 30000;
+    let current = prior;
+    for (let i = 0; i < 10 && Date.now() < until; i++) {
+      await delay(Math.min(3000, until - Date.now()), undefined, { signal });
+      check();
+      current = await run("meeting");
+      check();
+      if (current.mic !== prior.mic) break;
+    }
+    return JSON.stringify({ origin, meeting: current, previousMic: prior.mic });
   }
   const result = await run(action);
   check();

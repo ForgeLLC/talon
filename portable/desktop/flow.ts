@@ -1,4 +1,9 @@
 import { z } from "zod";
+export const launchers = ["paint", "explorer", "chrome", "edge"] as const;
+export const toolRequest = z.strictObject({
+  type: z.literal("run_tool"),
+  tool: z.enum(launchers),
+});
 export const extras = [
   "openPage",
   "readPage",
@@ -21,6 +26,7 @@ export const extras = [
   "soundSettings",
   "networkSettings",
   "keyboardSettings",
+  ...launchers,
 ] as const;
 export const effects = [
   "calculator",
@@ -31,6 +37,7 @@ export const effects = [
   "soundSettings",
   "networkSettings",
   "keyboardSettings",
+  ...launchers,
 ];
 export const actions = [
   "question",

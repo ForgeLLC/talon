@@ -352,3 +352,64 @@ test("Window bookmark will not focus a title that changed since capture", async 
     /stale/,
   );
 });
+test("Grid tiles preserve all work area pixels on negative-origin displays", () => {
+  for (let n = 2; n <= 6; n++) {
+    const area = { x: -1301, y: 12, width: 1301, height: 997 };
+    const cells = linux.grid(area, n, 2);
+    assert.equal(cells.length, n);
+    assert.equal(
+      cells.reduce((sum, c) => sum + c.width * c.height, 0),
+      1301 * 997 * 4,
+    );
+    assert.equal(cells.at(-1).x + cells.at(-1).width, 0);
+  }
+});
+test("Window groups require fresh, unique snapshots and stop after a failed move", async () => {
+  const rows = [1, 2, 3].map((pid) => ({
+    token: String(pid),
+    pid,
+    app: "Test",
+    title: "Editor " + pid,
+    x: 0,
+    y: 0,
+    width: 400,
+    height: 400,
+  }));
+  const moved = [];
+  const opts = {
+    choose: (_, en) => en,
+    fail: (k) => {
+      throw Error(k);
+    },
+    signal: new AbortController().signal,
+    confirm: async () => {},
+    screen: {
+      getAllDisplays: () => [
+        {
+          id: 1,
+          scaleFactor: 1,
+          workArea: { x: 0, y: 0, width: 1200, height: 900 },
+        },
+      ],
+    },
+    native: async (_, __, buf) => {
+      const req = JSON.parse(buf);
+      if (req.action === "list") return JSON.stringify(rows);
+      moved.push(req.target.pid);
+      return moved.length === 2 ? "failed" : "ok";
+    },
+  };
+  const ids = async () =>
+    JSON.parse(await linux.systemTool({ action: "windows" }, opts)).items.map(
+      (i) => i.id,
+    );
+  const tile = (ids) =>
+    linux.systemTool({ action: "tile", ids, display: 1 }, opts);
+  const initial = await ids();
+  await assert.rejects(tile([initial[0], initial[0]]), /invalid/);
+  rows[1].title = "Other";
+  await assert.rejects(tile(initial), /stale/);
+  assert.deepEqual(moved, []);
+  assert.match(await tile(await ids()), /1\/3 verified/);
+  assert.deepEqual(moved, [1, 2]);
+});

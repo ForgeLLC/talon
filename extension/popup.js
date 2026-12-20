@@ -140,6 +140,11 @@ async function run(action, expected) {
     el("voiceState").textContent = "";
     return "Sesli bağlantı çözüldü.";
   }
+  if (
+    action === "reportSend" &&
+    !(await chrome.permissions.request(localPermission))
+  )
+    throw Error("Yerel kanal izni gerekli.");
   const voice = action === "voiceClaim";
   const arm = action === "arm";
 
@@ -407,7 +412,7 @@ async function run(action, expected) {
     }
     return status;
   }
-  if (action === "export") {
+  if (action === "export" || action === "reportSend") {
     if (!state.fields && !state.table && !state.meeting)
       throw Error("Önce sayfayı inceleyin.");
     const packet = {
@@ -416,6 +421,57 @@ async function run(action, expected) {
       fields: state.fields,
       meeting: state.meeting,
     };
+    if (action === "reportSend") {
+      const code = val("reportCode");
+      if (!/^[a-f0-9]{32}$/.test(code))
+        throw Error("Talon’daki yeni kodu gir.");
+      const request = async (action, body) => {
+        const response = await fetch(
+          "http://127.0.0.1:48764/talon/v1/" + action,
+          {
+            method: "POST",
+            body,
+            credentials: "omit",
+            redirect: "error",
+            cache: "no-store",
+            signal: AbortSignal.timeout(9000),
+          },
+        );
+        if (
+          !response.ok ||
+          !response.headers.has("Content-Length") ||
+          Number(response.headers.get("Content-Length")) > 64
+        )
+          throw Error("Bağlantı doğrulanamadı.");
+        return response.text();
+      };
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(code),
+      );
+      const hash = Array.from(new Uint8Array(digest), (n) =>
+        n.toString(16).padStart(2, "0"),
+      ).join("");
+      if ((await request("check")) !== hash) throw Error("Kodlar eşleşmedi.");
+      if (
+        !confirm(
+          pin.origin +
+            " · Talon’a yerel olarak gönderilsin mi? Alan sayısı " +
+            (packet.fields?.length || 0) +
+            ", satır sayısı " +
+            (packet.table?.rows.length || 0) +
+            ", görüşme bilgisi " +
+            (packet.meeting ? "var" : "yok"),
+        )
+      )
+        throw Error("İptal edildi.");
+      await validatePin();
+      if ((await request("check")) !== hash) throw Error("Kodun süresi doldu.");
+      el("reportCode").value = "";
+      if ((await request("report", JSON.stringify({ code, packet }))) !== "ok")
+        throw Error("Teslim doğrulanamadı.");
+      return "Rapor iletildi. Talon’da Raporu al düğmesini kullan.";
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(
       new Blob([JSON.stringify(packet)], { type: "application/json" }),
@@ -636,9 +692,14 @@ async function run(action, expected) {
 for (const button of document.querySelectorAll("button"))
   button.onclick = async (event) => {
     if (
-      ["arm", "voiceClaim", "transfer", "reviewOpen", "openFile"].includes(
-        button.id,
-      ) &&
+      [
+        "reportSend",
+        "arm",
+        "voiceClaim",
+        "transfer",
+        "reviewOpen",
+        "openFile",
+      ].includes(button.id) &&
       !event.isTrusted
     )
       return;

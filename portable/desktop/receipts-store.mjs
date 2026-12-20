@@ -89,3 +89,19 @@ export async function receipts(home, input) {
     });
   });
 }
+
+export async function recordNavigation(home, studio, url) {
+  if (!studio.history) return;
+  const file = filename(home);
+  try {
+    const entry = {
+      at: Date.now(),
+      kind: "navigation",
+      host: hostOf(url),
+      status: "handoff",
+    };
+    await serialized(file, () => append(file, entry));
+  } catch {
+    missed.add(file);
+  }
+}

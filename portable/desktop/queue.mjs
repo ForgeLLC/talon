@@ -40,7 +40,12 @@ export async function queue(home, req, run, signal) {
     if (index < 0) throw Error("invalid");
     const item = items[index];
     if (req.action === "remove") items.splice(index, 1);
-    else if (req.action === "run") {
+    else if (req.action === "verify") {
+      if (!item.uncertain) throw Error("stale");
+      item.uncertain = false;
+      item.at++;
+      if (item.at >= parseSteps(item.text).length) items.splice(index, 1);
+    } else if (req.action === "run") {
       const steps = parseSteps(item.text);
       if (item.uncertain || item.at >= steps.length) throw Error("uncertain");
       signal.throwIfAborted();

@@ -15,6 +15,7 @@ const pages = z
   )
   .max(8);
 const tabReport = report.extend({
+  previousMic: z.enum(["Açık", "Sessiz", "Belirsiz"]).optional(),
   limited: z.boolean().optional(),
   excludedFrames: z.number().int().min(0).optional(),
 });
@@ -41,6 +42,7 @@ function saveTable(table: NonNullable<z.infer<typeof report>["table"]>) {
 export function BrowserPanel({ tr, busy, offline, write }: Props) {
   const t = (a: string, b: string) => (tr ? a : b);
   const [tabs, setTabs] = useState<z.infer<typeof pages>>([]),
+    [code, setCode] = useState(""),
     [text, input] = useState(""),
     [message, tell] = useState(""),
     [draft, put] = useState(""),
@@ -61,8 +63,16 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
     [],
   );
   useEffect(() => {
-    if (offline) setTabs([]);
+    if (offline) {
+      setTabs([]);
+      setCode("");
+    }
   }, [offline]);
+  useEffect(() => {
+    if (!code) return;
+    const timer = setTimeout(() => setCode(""), 90000);
+    return () => clearTimeout(timer);
+  }, [code]);
   const disabled = busy || working || offline;
   const refresh = async () => {
     const r = await window.talon.request({
@@ -104,7 +114,24 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
         }
         throw Error();
       }
-      if (["table", "pages", "scan", "focus", "meeting"].includes(action))
+      if (action === "connect") {
+        setCode(result.value);
+        return;
+      }
+      if (action === "disconnect") {
+        setCode("");
+        return;
+      }
+      if (action === "receive") {
+        review(tabReport.parse(JSON.parse(result.value)));
+        setCode("");
+        return;
+      }
+      if (
+        ["table", "pages", "scan", "focus", "meeting", "watchMeeting"].includes(
+          action,
+        )
+      )
         review(tabReport.parse(JSON.parse(result.value)));
       else if (["read", "links"].includes(action)) put(result.value);
       else tell(result.value);
@@ -129,7 +156,11 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
             type="button"
             key={action}
             disabled={
-              disabled || (!current && !["open", "list"].includes(action))
+              disabled ||
+              (!current &&
+                !["open", "list", "connect", "receive", "disconnect"].includes(
+                  action,
+                ))
             }
             onClick={() => void run(action)}
           >
@@ -142,6 +173,34 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
   return (
     <>
       <BrowserDevices tr={tr} busy={busy || working} />
+      <details>
+        <summary>
+          {t("Chrome · Tek rapor al", "Chrome · Receive a single report")}
+        </summary>
+        <small>
+          {t(
+            "90 saniye içinde kodu Talon uzantısına gir. İncelediğin tablo, alan veya toplantı bilgilerini aktardıktan sonra Raporu al düğmesine bas.",
+            "Within 90 seconds enter the code in the Talon extension. Transfer the reviewed table, form or meeting details and select Receive report.",
+          )}
+        </small>
+        {code ? (
+          <>
+            <input
+              aria-label={t("Tek kullanımlık kod", "Single-use code")}
+              readOnly
+              value={code}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            {buttons(
+              ["receive", "disconnect"],
+              ["Raporu al", "Kapat"],
+              ["Receive report", "Disconnect"],
+            )}
+          </>
+        ) : (
+          buttons(["connect"], ["Kod oluştur"], ["Create code"])
+        )}
+      </details>
       <details>
         <summary>
           {t(
@@ -190,9 +249,14 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
           ["Top", "Up", "Down", "End", "Zoom out", "100%", "Zoom in"],
         )}
         {buttons(
-          ["read", "links", "meeting"],
-          ["Metni oku", "Bağlantılar", "Görüşme durumu"],
-          ["Read text", "Links", "Meeting status"],
+          ["read", "links", "meeting", "watchMeeting"],
+          [
+            "Metni oku",
+            "Bağlantılar",
+            "Görüşme durumu",
+            "Değişimi izle · 30 sn",
+          ],
+          ["Read text", "Links", "Meeting status", "Watch for a change · 30 s"],
         )}
         <label>
           {t("Aynı kökendeki çerçeve başlığı", "Same-origin frame title")}
@@ -266,11 +330,6 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
           ["İlk tablo", "En çok 10 sayfa"],
           ["First table", "Up to 10 pages"],
         )}
-        {working && (
-          <button onClick={() => void window.talon.request({ type: "stop" })}>
-            {t("Durdur", "Stop")}
-          </button>
-        )}
       </details>
       <label>
         {t(
@@ -303,6 +362,11 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
           }}
         />
       </label>
+      {working && (
+        <button onClick={() => void window.talon.request({ type: "stop" })}>
+          {t("Durdur", "Stop")}
+        </button>
+      )}
       <p role="status">{message || draft}</p>
       {draft && (
         <button disabled={busy} onClick={() => write(draft.slice(0, 6000))}>
@@ -337,7 +401,9 @@ export function BrowserPanel({ tr, busy, offline, write }: Props) {
             <p>
               {[
                 t("Görüşme mikrofonu", "Meeting microphone"),
-                info.meeting.mic,
+                info.previousMic
+                  ? info.previousMic + " → " + info.meeting.mic
+                  : info.meeting.mic,
                 info.meeting.capturedAt
                   ? new Date(info.meeting.capturedAt).toLocaleString()
                   : "",

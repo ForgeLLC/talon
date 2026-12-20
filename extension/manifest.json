@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Talon · Sekme araçları",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Yalnız seçtiğiniz sekmede form, tablo, tarih ve toplantı araçları.",
   "permissions": ["activeTab", "scripting", "storage", "tabGroups"],
   "optional_permissions": ["downloads", "downloads.open"],

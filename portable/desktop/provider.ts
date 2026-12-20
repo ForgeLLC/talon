@@ -7,10 +7,16 @@ export const routes = z.strictObject({
   vision: label,
   tts: label,
   fallback: label,
+  ttsBackup: label,
+  summarize: label,
+  translate: label,
+  proofread: label,
 });
 export const price = z
   .strictObject({
     perCall: z.number().min(0).max(10000),
+    inputRate: z.number().min(0).max(100000).optional(),
+    outputRate: z.number().min(0).max(100000).optional(),
     limit: z.number().min(0).max(1000000),
   })
   .refine((v) => !v.limit || v.perCall > 0);
@@ -21,6 +27,11 @@ export const draftInfo = z.strictObject({
   pending: z.boolean(),
 });
 export const providerRequest = z.union([
+  z.strictObject({
+    type: z.literal("provider"),
+    action: z.enum(["summarize", "translate", "proofread"]),
+    text: z.string().trim().min(1).max(5600),
+  }),
   z.strictObject({ type: z.literal("provider"), action: z.literal("drafts") }),
   z.strictObject({
     type: z.literal("provider"),
@@ -69,4 +80,9 @@ export const stats = z.strictObject({
   spent: z.number(),
   last: z.string(),
   time: z.number(),
+  tokenCost: z.number().optional(),
+  inputTokens: z.number().optional(),
+  outputTokens: z.number().optional(),
+  remaining: z.number().optional(),
+  reset: z.string().optional(),
 });

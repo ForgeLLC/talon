@@ -1,3 +1,5 @@
+import { assistRequest } from "./assist";
+import { toolRequest } from "./flow";
 import { barRequest } from "./bar";
 import { accessRequest } from "./access-request";
 import { triggerRequest } from "./triggers";
@@ -14,6 +16,18 @@ import { studioSchema, type Studio } from "./studio";
 import { z } from "zod";
 import { profile } from "../../src/profile";
 export const ipc = z.union([
+  z.strictObject({ type: z.literal("ready") }),
+  z.strictObject({
+    type: z.literal("readAlong"),
+    display: z.number().int().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("line"),
+    id: z.uuid(),
+    index: z.number().int().min(0).max(199),
+  }),
+  assistRequest,
+  toolRequest,
   triggerRequest,
   receiptRequest,
   flowRequest,
@@ -38,6 +52,7 @@ export const ipc = z.union([
     key: z.string().max(1200),
     text: z.string().trim().min(1).max(6000),
     frame: z.uuid(),
+    pointer: z.boolean().optional(),
   }),
   z.strictObject({
     type: z.literal("plan"),
@@ -71,7 +86,11 @@ export const ipc = z.union([
     recipient: z.email().max(255),
     body: z.string().max(8000),
   }),
-  z.strictObject({ type: z.literal("copy"), text: z.string().max(8192) }),
+  z.strictObject({
+    type: z.literal("copy"),
+    mark: z.uuid(),
+    text: z.string().max(8192),
+  }),
 
   z.strictObject({ type: z.literal("settings") }),
   z.strictObject({ type: z.literal("profile"), target: profile.nullable() }),
@@ -89,7 +108,7 @@ export const ipc = z.union([
   z.strictObject({ type: z.literal("queue"), action: z.literal("list") }),
   z.strictObject({
     type: z.literal("queue"),
-    action: z.enum(["remove", "run"]),
+    action: z.enum(["remove", "run", "verify"]),
     id: z.uuid(),
   }),
   z.strictObject({ type: z.literal("quit") }),
@@ -128,7 +147,10 @@ export const ipc = z.union([
     display: z.number().int().optional(),
     text: z.string().max(120),
   }),
-  z.strictObject({ type: z.literal("install") }),
+  z.strictObject({
+    type: z.literal("install"),
+    pack: z.enum(["base", "turbo"]).optional(),
+  }),
   z.strictObject({
     type: z.literal("audio"),
     wav: z.string().max(1920060).base64(),
@@ -152,8 +174,10 @@ export interface Settings {
   language: "tr" | "en";
   dark: boolean;
   installed: boolean;
+  whisper?: "base" | "turbo";
   platform: string;
   smoke: boolean;
+  recovery?: boolean;
   studio?: Studio;
   saved?: z.infer<typeof profile>;
 }

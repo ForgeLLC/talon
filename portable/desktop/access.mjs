@@ -198,8 +198,14 @@ export function reviewAccess(value) {
       view.items.filter(
         (i) => i.name === control.name && i.role === control.role,
       ).length === 1;
-    if (actionable) entries.set(id, control);
-    return { id, role: control.role, name: control.name, actionable };
+    const writable =
+      control.enabled &&
+      control.role === "field" &&
+      view.items.filter(
+        (i) => i.role === control.role && i.name === control.name,
+      ).length === 1;
+    if (actionable || writable) entries.set(id, control);
+    return { id, role: control.role, name: control.name, actionable, writable };
   });
   return {
     title: view.title,
@@ -220,17 +226,32 @@ export async function accessTool(
   if (["locate", "wait", "reveal"].includes(req.action))
     return findControl(req, { signal, win, choose, confirm, native, fail });
   let payload = {};
-  if (req.action === "press") {
+  const writing = req.action === "write",
+    changing = writing || req.action === "press";
+  if (changing) {
     const control = previous?.entries.get(req.id);
-    if (!control || performance.now() >= previous.expires) return fail("stale");
+    if (
+      !control ||
+      (control.role === "field") !== writing ||
+      performance.now() >= previous.expires
+    )
+      return fail("stale");
     payload = {
+      ...(writing ? { text: req.text, operation: "write" } : {}),
       pid: previous.pid,
       app: previous.app,
       title: previous.title,
       control,
     };
     await confirm(
-      choose("Düğmeyi etkinleştir?", "Activate button?") +
+      (writing
+        ? choose(
+            "Alan boşsa bu metni yaz? Uygulama otomatik kaydedebilir.",
+            "Write this text if empty? The app may autosave.",
+          ) +
+          "\n" +
+          req.text
+        : choose("Düğmeyi etkinleştir?", "Activate button?")) +
         "\n" +
         previous.app +
         " · " +
@@ -253,8 +274,7 @@ export async function accessTool(
   } else return fail("invalid");
   signal.throwIfAborted();
   await delay(3000, undefined, { signal });
-  if (req.action === "press" && performance.now() >= previous.expires)
-    return fail("stale");
+  if (changing && performance.now() >= previous.expires) return fail("stale");
   if (win.isFocused()) return fail("focus");
   try {
     const mac = process.platform === "darwin";
@@ -265,7 +285,7 @@ export async function accessTool(
       AbortSignal.any([
         signal,
         AbortSignal.timeout(
-          req.action === "press"
+          changing
             ? Math.max(
                 1,
                 Math.min(
@@ -278,8 +298,9 @@ export async function accessTool(
       ]),
     );
     signal.throwIfAborted();
-    if (req.action === "press") {
+    if (changing) {
       if (result !== "ok") throw Error();
+      if (writing) return choose("Metin doğrulandı.", "Text verified.");
       return choose(
         "İstek iletildi. Sonucu kontrol et.",
         "Activation sent. Check the result.",
@@ -292,6 +313,11 @@ export async function accessTool(
       items: state.items,
     });
   } catch {
-    return fail(req.action === "press" ? "stale" : "access");
+    if (writing && !signal.aborted)
+      return choose(
+        "Yazma doğrulanamadı. Tekrarlamadan önce alanı kontrol et.",
+        "Could not verify the write. Check the field before retrying.",
+      );
+    return fail(changing ? "stale" : "access");
   }
 }

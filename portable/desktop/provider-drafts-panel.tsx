@@ -88,7 +88,15 @@ export function DraftPanel({
         setReview({ id: req.id, text: r.value });
         return;
       }
-      if (req.action === "sendDraft" || req.action === "fallback") {
+      if (
+        [
+          "summarize",
+          "translate",
+          "proofread",
+          "sendDraft",
+          "fallback",
+        ].includes(req.action)
+      ) {
         show(r.value);
         if (req.action === "sendDraft") {
           setItems((old) => old.filter((x) => x.id !== req.id));
@@ -111,6 +119,32 @@ export function DraftPanel({
   }
   return (
     <>
+      <details>
+        <summary>{t("Metin araçları", "Text tools")}</summary>
+        <small>
+          {t(
+            "Ayarlar bölümünde her araç için bir profil ata. Yalnızca yazılan metin kullanılır.",
+            "Assign a profile to each tool in Settings. Only the typed text is used.",
+          )}
+        </small>
+        <nav>
+          {(["summarize", "translate", "proofread"] as const).map(
+            (action, i) => (
+              <button
+                key={action}
+                disabled={disabled || !text.trim() || text.length > 5600}
+                onClick={() => request({ type: "provider", action, text })}
+              >
+                {
+                  (tr
+                    ? ["Özetle", "Türkçeye çevir", "Yazımı düzelt"]
+                    : ["Summarize", "Translate to English", "Proofread"])[i]
+                }
+              </button>
+            ),
+          )}
+        </nav>
+      </details>
       {fallback && (
         <nav>
           <button

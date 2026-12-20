@@ -9,12 +9,18 @@ import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { providerRequest } from "./provider";
+import { receiptFetch } from "./receipts-store.mjs";
 const record = z.strictObject({
   month: z.string(),
   spent: z.number().finite().nonnegative(),
   attempts: z.number().int().nonnegative(),
   last: z.string(),
   time: z.number().int(),
+  tokenCost: z.number().optional(),
+  inputTokens: z.number().optional(),
+  outputTokens: z.number().optional(),
+  remaining: z.number().optional(),
+  reset: z.string().optional(),
 });
 const id = (p) =>
   createHash("sha256")
@@ -98,7 +104,11 @@ export async function reserveCall(p, kind, ctx) {
   const spent = Number(
     (current.spent + Math.ceil(perCall * 1000000) / 1000000).toFixed(6),
   );
-  if (limit > 0 && spent > limit) throw Error("budget");
+  if (
+    (limit > 0 && spent > limit) ||
+    (limit > 0 && (current.tokenCost ?? 0) >= limit)
+  )
+    throw Error("budget");
   await save(
     location(ctx.home, p, "usage"),
     JSON.stringify({
@@ -145,9 +155,61 @@ async function readBytes(response, max, signal) {
   return Buffer.concat(chunks);
 }
 export async function provider(raw, ctx, post = fetch) {
+  try {
+    return await invokeProvider(raw, ctx, post);
+  } catch (error) {
+    if (
+      raw.action !== "speak" ||
+      ![
+        "remote",
+        "network",
+        "timeout",
+        "quota",
+        "endpoint",
+        "audio",
+        "auth",
+      ].includes(error.message) ||
+      ctx.signal.aborted
+    )
+      throw error;
+    const { studio } = ctx,
+      findRoute = (name) =>
+        studio.profiles.find((p) => p.label === studio.routes[name])?.target;
+    const primary = findRoute("tts"),
+      alternate = findRoute("ttsBackup");
+    if (!primary || !alternate || id(primary) === id(alternate)) throw error;
+    permitted(alternate, ctx);
+    await ctx.confirm(
+      ctx.choose(
+        "Seslendirme başarısız oldu. İlk istek ücretlendirilebilir. Yedek modeli incele?",
+        "Speech synthesis failed. The first request may be billed. Review the fallback model?",
+      ) +
+        "\n" +
+        alternate.url +
+        " · " +
+        alternate.model,
+    );
+    ctx.signal.throwIfAborted();
+    return invokeProvider(
+      raw,
+      {
+        ...ctx,
+        studio: {
+          ...studio,
+          routes: { ...studio.routes, tts: studio.routes.ttsBackup },
+        },
+      },
+      post,
+    );
+  }
+}
+async function invokeProvider(raw, ctx, post = fetch) {
   const req = providerRequest.parse(raw);
   if (
     [
+      "summarize",
+      "translate",
+      "proofread",
       "drafts",
       "enqueue",
       "sendDraft",
@@ -271,7 +333,13 @@ export async function provider(raw, ctx, post = fetch) {
     AbortSignal.timeout(tts ? 60000 : 30000),
   ]);
   try {
-    const response = await post(url, {
+    const response = await providerFetch(
+      p,
+      auth,
+      ctx,
+      req.action,
+      post,
+    )(url, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
@@ -301,6 +369,7 @@ export async function provider(raw, ctx, post = fetch) {
       return bytes.toString("base64");
     }
     const data = JSON.parse(bytes.toString());
+    await recordTokens(p, data.usage ?? data.usageMetadata, ctx);
     const text =
       data?.choices?.[0]?.message?.content ??
       data?.output?.find((m) => m.type === "message")?.content?.[0]?.text ??
@@ -323,3 +392,82 @@ export async function provider(raw, ctx, post = fetch) {
     throw Error("network");
   }
 }
+
+export async function recordTokens(p, tokens, ctx) {
+  if (!tokens || !find(p, ctx.studio)) return;
+  const input =
+      tokens.inputTokens ??
+      tokens.input_tokens ??
+      tokens.prompt_tokens ??
+      tokens.promptTokenCount,
+    output =
+      tokens.outputTokens ??
+      tokens.output_tokens ??
+      tokens.completion_tokens ??
+      tokens.candidatesTokenCount;
+  if (
+    !Number.isSafeInteger(input) ||
+    input < 0 ||
+    !Number.isSafeInteger(output) ||
+    output < 0
+  )
+    return;
+  try {
+    const current = await usage(p, ctx.home);
+    await save(
+      location(ctx.home, p, "usage"),
+      JSON.stringify({
+        ...current,
+        tokenCost:
+          (current.tokenCost ?? 0) +
+          (input * (find(p, ctx.studio).price?.inputRate ?? 0) +
+            output * (find(p, ctx.studio).price?.outputRate ?? 0)) /
+            1000000,
+        inputTokens: (current.inputTokens ?? 0) + input,
+        outputTokens: (current.outputTokens ?? 0) + output,
+      }),
+    );
+  } catch {
+    /* A completed request must not be retried because metrics could not be saved. */
+  }
+}
+export function providerFetch(
+  p,
+  _key,
+  ctx,
+  kind,
+  send = receiptFetch(ctx.home, ctx.studio, kind),
+) {
+  return async (input, init) => {
+    permitted(p, ctx);
+    const url = new URL(input?.url ?? input);
+    if (url.origin !== new URL(p.url).origin) throw Error("endpoint");
+    const res = await send(input, { ...init, redirect: "error" });
+    if (find(p, ctx.studio)) {
+      try {
+        const value = res.headers.get("x-ratelimit-remaining-requests"),
+          reset = res.headers.get("x-ratelimit-reset-requests");
+        const current = await usage(p, ctx.home);
+        await save(
+          location(ctx.home, p, "usage"),
+          JSON.stringify({
+            ...current,
+            remaining: /^\d{1,12}$/.test(value ?? "")
+              ? Number(value)
+              : undefined,
+            reset:
+              /^(?:\d{1,12}(?:\.\d{1,6})?(?:ms|s|m|h|d)){1,5}$|^\d{1,12}$/.test(
+                (reset ?? "").slice(0, 49),
+              ) && reset.length <= 48
+                ? reset
+                : undefined,
+          }),
+        );
+      } catch {
+        /* Rate limit headers are optional. */
+      }
+    }
+    return res;
+  };
+}
+export { secure, stored, save, location };

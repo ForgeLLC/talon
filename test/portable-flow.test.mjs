@@ -186,3 +186,54 @@ test("Workflow revisions retain the previous definition and start independently"
     /stale/,
   );
 });
+test("Only known launchers are dispatched and interrupted launches cannot replay", async (t) => {
+  const call = await fixture(t);
+  const { id } = await call({
+    action: "save",
+    definition: {
+      name: "Launch",
+      steps: [{ action: "explorer", prompt: "", when: "always" }],
+    },
+  });
+  const req = { action: "step", id, index: 0 };
+  let count = 0;
+  await assert.rejects(
+    call(req, null, async (cmd) => {
+      count++;
+      assert.deepEqual(cmd, { type: "run_tool", tool: "explorer" });
+      throw Error("interrupted");
+    }),
+    /interrupted/,
+  );
+  await assert.rejects(
+    call(req, null, async () => {
+      count++;
+    }),
+    /uncertain/,
+  );
+  assert.equal(count, 1);
+  const home = await mkdtemp(join(tmpdir(), "talon-launch-")),
+    outfile = join(home, "launch.mjs");
+  t.after(() => rm(home, { recursive: true, force: true }));
+  await build({
+    entryPoints: ["portable/desktop/flow-launch.mjs"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    outfile,
+  });
+  const { resolveTool } = await import(pathToFileURL(outfile).href);
+  const command = { type: "run_tool", tool: "explorer" };
+  assert.deepEqual(await resolveTool(command, "darwin"), [
+    "/usr/bin/open",
+    "-b",
+    "com.apple.finder",
+  ]);
+  assert.deepEqual(
+    await resolveTool(command, "linux", (p) => p.endsWith("/thunar")),
+    ["/usr/bin/thunar"],
+  );
+  await assert.rejects(
+    resolveTool({ ...command, tool: "/bin/sh" }, "linux", () => true),
+  );
+});

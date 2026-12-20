@@ -83,7 +83,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npx --no-install tsc --noEmit
-      - run: node --test test/bridge.test.mjs test/portable.test.mjs test/access-portable.test.mjs test/desktop-input.test.mjs test/portable-studio.test.mjs test/chrome-portable.test.mjs test/portable-memory.test.mjs test/annotate.test.mjs test/speech-services.test.mjs test/portable-flow.test.mjs test/browser-portable.test.mjs test/system.test.mjs test/portable-provider.test.mjs test/portable-spaces.test.mjs test/portable-triggers.test.mjs test/portable-receipts.test.mjs test/residency.test.mjs test/portable-provider-drafts.test.mjs
+      - run: node --test test/bridge.test.mjs test/portable.test.mjs test/access-portable.test.mjs test/desktop-input.test.mjs test/portable-studio.test.mjs test/chrome-portable.test.mjs test/portable-memory.test.mjs test/annotate.test.mjs test/speech-services.test.mjs test/portable-flow.test.mjs test/browser-portable.test.mjs test/system.test.mjs test/portable-provider.test.mjs test/portable-spaces.test.mjs test/portable-triggers.test.mjs test/portable-receipts.test.mjs test/residency.test.mjs test/portable-provider-drafts.test.mjs test/bar-portable.test.mjs test/portable-provider-017.test.mjs test/portable-assist.test.mjs
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
@@ -91,7 +91,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libglib2.0-dev pkg-config python3-gi dbus-daemon xvfb xdotool openbox xauth x11-utils python3-pyatspi wmctrl pulseaudio-utils cups-client libreoffice-writer
+          sudo apt-get install -y libglib2.0-dev pkg-config python3-gi dbus-daemon xvfb xdotool openbox xauth x11-utils python3-pyatspi wmctrl pulseaudio-utils cups-client libreoffice-writer gsettings-desktop-schemas
       - name: Check local document transformations
         run: |
           python -I test/organize.py
@@ -103,6 +103,7 @@ jobs:
       - name: Verify X11 input and simulated Wayland permissions
         if: runner.os == 'Linux'
         run: |
+          /usr/bin/python3 -I test/bar-gnome.py portable/desktop/bar.mjs
           dbus-run-session -- /usr/bin/python3 test/wayland-input.py
           xvfb-run -a bash test/x11-input.sh
           xvfb-run -a bash test/system-x11.sh
@@ -156,7 +157,7 @@ jobs:
 
           **Linux and macOS** — expand the bar for Settings and Workspace. Includes local speech, selected-screen OCR, reviewed model input, accessible controls, Chrome download pairing, business data, mail drafts and calendar files. Document transformations need Python 3.11+ with venv and an optional PyPI install from Workspace. Desktop integration depends on permissions and platform support. See the [platform guide](https://github.com/ForgeLLC/talon#portable-bar-on-linux-and-macos). No publisher certificate or Apple notarization.
 
-          New in this release — application aliases, native system controls, a window lock for OCR, browser inspection, conditional routines with reminders, file organization, separate workspaces, model routing and transfer receipts. System permissions and desktop support vary.
+          New in this release — warm Whisper sessions, optional Turbo Q5, resumable voice downloads, reviewed visual targets, encrypted document references, Chrome report pairing, application groups, model usage and action history. Reload the unpacked Chrome extension to use new pairing features.
 
           ## Optional offline speech
 

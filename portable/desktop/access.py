@@ -79,7 +79,7 @@ def main():
     expected = request["control"]
     operation = request.get("operation")
     if operation:
-        if operation not in ("locate","wait","reveal") or target is None:
+        if operation not in ("locate","wait","reveal","write") or target is None:
             raise RuntimeError()
         if sum(i["role"] == expected["role"] and i["name"] == expected["name"] for i in items) != 1:
             raise RuntimeError()
@@ -96,6 +96,21 @@ def main():
             raise RuntimeError()
         if focused() != (app,window) or window.name != title:
             raise RuntimeError()
+        if operation == "write":
+            value = request["text"]
+            if expected["role"] != "field" or not expected["enabled"] or not valid(value) or len(value.encode("utf-16-le")) > 256:
+                raise RuntimeError()
+            if not target.getState().contains(at.STATE_EDITABLE) or target.getRole() != at.ROLE_ENTRY:
+                raise RuntimeError()
+            editor = target.queryEditableText()
+            if target.queryText().characterCount != 0 or describe(target, expected["path"]) != expected or focused() != (app, window) or window.name != title:
+                raise RuntimeError()
+            editor.setTextContents(value)
+            text = target.queryText()
+            if text.characterCount != len(value) or text.getText(0, len(value)) != value or focused() != (app, window):
+                raise RuntimeError()
+            print("ok")
+            return
         print(json.dumps(dict(x=x,y=y,width=w,height=h)))
         return
     allowed = {"zoom in", "zoom out", "show sidebar", "hide sidebar", "yakınlaştır",

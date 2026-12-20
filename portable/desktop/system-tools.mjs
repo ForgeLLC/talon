@@ -143,6 +143,31 @@ const target = z.strictObject({
   width: z.number().int(),
   height: z.number().int(),
 });
+export function grid(area, count, scale) {
+  if (
+    !Number.isInteger(count) ||
+    count < 2 ||
+    count > 6 ||
+    !Number.isFinite(scale) ||
+    scale <= 0
+  )
+    throw Error("invalid");
+  const rows = count === 2 ? 1 : 2,
+    first = Math.ceil(count / rows);
+  return Array.from({ length: count }, (_, i) => {
+    const row = i < first ? 0 : 1,
+      cols = row === 0 ? first : count - first,
+      col = i % first;
+    const x = (k) => Math.round(scale * (area.x + (area.width * k) / cols)),
+      y = (k) => Math.round(scale * (area.y + (area.height * k) / rows));
+    return {
+      x: x(col),
+      y: y(row),
+      width: x(col + 1) - x(col),
+      height: y(row + 1) - y(row),
+    };
+  });
+}
 export function placement(area, action, scale) {
   const half = Math.floor(area.width / 2);
   const rect = { ...area };
@@ -487,6 +512,83 @@ export async function systemTool(
       ),
     ];
   };
+  if (action === "tile") {
+    const ids = req.ids;
+    if (
+      !ids ||
+      ids.length < 2 ||
+      ids.length > 6 ||
+      new Set(ids).size !== ids.length
+    )
+      fail("invalid");
+    const selected = ids.map((id) => find(id, "window"));
+    const display = () =>
+      req.display === undefined
+        ? screen.getDisplayMatching(win.getBounds())
+        : screen.getAllDisplays().find((d) => d.id === req.display);
+    const d = display();
+    if (!d) fail("screen");
+    const cells = grid(d.workArea, ids.length, mac ? 1 : d.scaleFactor);
+    if (cells.some((c) => c.width < 240 || c.height < 160)) fail("screen");
+    await ask(
+      choose(
+        "Bu sırayla dizilsin mi? Hata olursa taşınan pencereler yerinde kalır.",
+        "Tile in this order? Already moved windows stay in place on failure.",
+      ) +
+        "\n" +
+        (d.label || d.id) +
+        "\n" +
+        selected.map((i) => i.name).join("\n"),
+    );
+    ids.forEach((id) => find(id, "window"));
+    entries.clear();
+    const fresh = target
+      .array()
+      .max(100)
+      .parse(JSON.parse(await windowCall({ action: "list" })));
+    for (const it of selected)
+      if (
+        fresh.filter((v) =>
+          Object.keys(it.data).every((k) => it.data[k] === v[k]),
+        ).length !== 1
+      )
+        fail("stale");
+    let moved = 0;
+    try {
+      for (const item of selected) {
+        signal.throwIfAborted();
+        const check = display();
+        if (
+          check?.id !== d.id ||
+          JSON.stringify(
+            grid(check.workArea, ids.length, mac ? 1 : check.scaleFactor),
+          ) !== JSON.stringify(cells)
+        )
+          throw Error();
+        if (
+          (await windowCall({
+            action: "place",
+            target: item.data,
+            bounds: cells[moved],
+          })) !== "ok"
+        )
+          throw Error();
+        moved++;
+      }
+    } catch {
+      signal.throwIfAborted();
+      return view(
+        moved +
+          "/" +
+          ids.length +
+          choose(
+            " doğrulandı. İşlem durdu. Pencereleri kontrol et.",
+            " verified. Stopped. Check the windows.",
+          ),
+      );
+    }
+    return done();
+  }
   const queue = async () =>
     (await run("lpstat", "-W", "not-completed", "-o"))
       .split("\n")

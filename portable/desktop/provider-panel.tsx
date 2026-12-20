@@ -99,54 +99,72 @@ export function ProviderPanel({ value, initial, tr, update }: Props) {
     <>
       <h2>{t("Görev yönlendirme", "Model routing")}</h2>
       <div className="studioPair">
-        {(["chat", "plan", "vision", "tts", "fallback"] as const).map(
-          (kind, i) => (
-            <label key={kind}>
-              {
-                (tr
-                  ? [
-                      "Sohbet",
-                      "Planlama",
-                      "Görüntü",
-                      "Seslendirme",
-                      "Yedek sohbet",
-                    ]
-                  : [
-                      "Chat",
-                      "Planning",
-                      "Vision",
-                      "Read aloud",
-                      "Fallback chat",
-                    ])[i]
+        {(
+          [
+            "chat",
+            "plan",
+            "vision",
+            "tts",
+            "fallback",
+            "ttsBackup",
+            "summarize",
+            "translate",
+            "proofread",
+          ] as const
+        ).map((kind, i) => (
+          <label key={kind}>
+            {
+              (tr
+                ? [
+                    "Sohbet",
+                    "Planlama",
+                    "Görüntü",
+                    "Seslendirme",
+                    "Yedek sohbet",
+                    "Yedek seslendirme",
+                    "Özet",
+                    "Çeviri",
+                    "Yazım düzeltme",
+                  ]
+                : [
+                    "Chat",
+                    "Planning",
+                    "Vision",
+                    "Read aloud",
+                    "Fallback chat",
+                    "Fallback speech",
+                    "Summary",
+                    "Translation",
+                    "Proofreading",
+                  ])[i]
+            }
+            <select
+              value={value.routes[kind]}
+              onChange={(e) =>
+                update({
+                  routes: { ...value.routes, [kind]: e.target.value },
+                })
               }
-              <select
-                value={value.routes[kind]}
-                onChange={(e) =>
-                  update({
-                    routes: { ...value.routes, [kind]: e.target.value },
-                  })
-                }
-              >
-                <option value="">
-                  {kind === "fallback"
-                    ? t("Kapalı", "Disabled")
-                    : kind === "tts"
-                      ? t("Yerel ses", "System voice")
-                      : t("Etkin model", "Current model")}
-                </option>
-                {value.profiles
-                  .filter(
-                    (p) =>
-                      kind !== "tts" ||
-                      ["compatible", "openai"].includes(p.target.protocol),
-                  )
-                  .map((p) => (
-                    <option key={p.label}>{p.label}</option>
-                  ))}
-              </select>
-            </label>
-          ),
-        )}
+            >
+              <option value="">
+                {!["chat", "plan", "vision", "tts"].includes(kind)
+                  ? t("Kapalı", "Disabled")
+                  : kind === "tts"
+                    ? t("Yerel ses", "System voice")
+                    : t("Etkin model", "Current model")}
+              </option>
+              {value.profiles
+                .filter(
+                  (p) =>
+                    !["tts", "ttsBackup"].includes(kind) ||
+                    ["compatible", "openai"].includes(p.target.protocol),
+                )
+                .map((p) => (
+                  <option key={p.label}>{p.label}</option>
+                ))}
+            </select>
+          </label>
+        ))}
       </div>
       {value.routes.tts && (
         <>
@@ -234,47 +252,82 @@ export function ProviderPanel({ value, initial, tr, update }: Props) {
               <h2>{t("Tahmini bütçe · USD", "Estimated budget · USD")}</h2>
               <small>
                 {t(
-                  "Aylık UTC · Deneme başına sabit tahmin. Hatalı istekler de sayılır. Gerçek fatura farklı olabilir. Sıfır sınır yok demektir.",
-                  "Monthly UTC · Fixed estimate per attempt, including failures. Actual charges may differ. Zero disables the limit.",
+                  "Aylık UTC · Deneme başına sabit tahmin. Hatalı istekler de sayılır. Bildirilen tokenların tahmini de sınıra ulaşırsa yeni istekler durur. Gerçek fatura farklı olabilir. Sıfır sınır yok demektir.",
+                  "Monthly UTC · Fixed estimate per attempt, including failures. The reported-token estimate also stops new requests at the limit. Actual charges may differ. Zero disables the limit.",
                 )}
               </small>
               {status && (
                 <strong>
                   {status.attempts} {t("deneme", "attempts")} · ${status.spent}{" "}
+                  {status.inputTokens !== undefined && (
+                    <>
+                      {t("Giriş / çıkış tokenları", "Input / output tokens")}{" "}
+                      {status.inputTokens} / {status.outputTokens} ·{" "}
+                    </>
+                  )}
+                  {status.remaining !== undefined && (
+                    <>
+                      {t(
+                        "Servisin bildirdiği kalan istek",
+                        "Reported remaining requests",
+                      )}{" "}
+                      {status.remaining}{" "}
+                      {status.reset && " · Reset " + status.reset} ·{" "}
+                    </>
+                  )}
+                  {status.tokenCost !== undefined && (
+                    <>
+                      {" "}
+                      · {t("Token tahmini", "Token estimate")} $
+                      {status.tokenCost.toFixed(6)}{" "}
+                    </>
+                  )}{" "}
                   · {status.last}{" "}
                   {status.time ? new Date(status.time).toLocaleString() : ""}
                 </strong>
               )}
               <div className="studioPair">
-                {(["perCall", "limit"] as const).map((k) => (
-                  <label key={k}>
-                    {k === "perCall"
-                      ? t("İstek başına", "Per request")
-                      : t("Aylık sınır", "Monthly limit")}
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.000001"
-                      value={price[k]}
-                      onChange={(e) => {
-                        const n = e.target.valueAsNumber;
-                        update({
-                          profiles: value.profiles.map((p) =>
-                            p.label !== label
-                              ? p
-                              : {
-                                  ...p,
-                                  price: {
-                                    ...price,
-                                    [k]: Number.isFinite(n) ? n : 0,
+                {(["perCall", "limit", "inputRate", "outputRate"] as const).map(
+                  (k) => (
+                    <label key={k}>
+                      {k === "perCall"
+                        ? t("İstek başına", "Per request")
+                        : k === "limit"
+                          ? t("Aylık sınır", "Monthly limit")
+                          : k === "inputRate"
+                            ? t(
+                                "Milyon giriş tokenı",
+                                "Per million input tokens",
+                              )
+                            : t(
+                                "Milyon çıkış tokenı",
+                                "Per million output tokens",
+                              )}
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.000001"
+                        value={price[k] ?? 0}
+                        onChange={(e) => {
+                          const n = e.target.valueAsNumber;
+                          update({
+                            profiles: value.profiles.map((p) =>
+                              p.label !== label
+                                ? p
+                                : {
+                                    ...p,
+                                    price: {
+                                      ...price,
+                                      [k]: Number.isFinite(n) ? n : 0,
+                                    },
                                   },
-                                },
-                          ),
-                        });
-                      }}
-                    />
-                  </label>
-                ))}
+                            ),
+                          });
+                        }}
+                      />
+                    </label>
+                  ),
+                )}
               </div>
               {price.limit > 0 && !price.perCall && (
                 <small>

@@ -126,3 +126,102 @@ test("Camera grant is single use and locked windows never fall back to a screen"
   await call("unlock");
   assert.equal(lockedWindow(), undefined);
 });
+test("Single use extension import requires correct origin and pairing and expires on cancellation", async (t) => {
+  const { mkdtemp, rm } = await import("node:fs/promises"),
+    { tmpdir } = await import("node:os"),
+    { join } = await import("node:path"),
+    { pathToFileURL } = await import("node:url"),
+    { createHash } = await import("node:crypto");
+  const home = await mkdtemp(join(tmpdir(), "talon-tab-")),
+    outfile = join(home, "report.cjs");
+  t.after(() => rm(home, { recursive: true, force: true }));
+  await build({
+    entryPoints: ["portable/desktop/browser-report.mjs"],
+    platform: "node",
+    format: "cjs",
+    bundle: true,
+    outfile,
+  });
+  const { openReport, stopReport, receiveReport } = (
+    await import(pathToFileURL(outfile).href)
+  ).default;
+  t.after(stopReport);
+  const controller = new AbortController(),
+    { code, port } = await openReport(controller.signal, 0);
+  const request = (
+    path,
+    body,
+    origin = "chrome-extension://pfodpphkhfalmibdlndgldfcmjikijpn",
+  ) =>
+    fetch("http://127.0.0.1:" + port + "/talon/v1/" + path, {
+      method: "POST",
+      headers: { Origin: origin },
+      body: JSON.stringify(body),
+    });
+  assert.equal(
+    (await request("check", undefined, "https://example.com")).status,
+    403,
+  );
+  assert.equal(
+    await (await request("check")).text(),
+    createHash("sha256").update(code).digest("hex"),
+  );
+  const packet = {
+    origin: "https://example.com",
+    meeting: { mic: "Sessiz", controls: ["Mute"] },
+  };
+  assert.equal(
+    (await request("report", { code: "invalid", packet })).status,
+    403,
+  );
+  assert.equal(
+    (
+      await request("report", {
+        code,
+        packet: { origin: "file:///a", fields: [] },
+      })
+    ).status,
+    400,
+  );
+  assert.throws(receiveReport);
+  assert.equal(await (await request("report", { code, packet })).text(), "ok");
+  assert.deepEqual(JSON.parse(receiveReport()), packet);
+  assert.throws(receiveReport);
+  await openReport(controller.signal, 0);
+  controller.abort();
+  assert.throws(receiveReport);
+});
+test("Meeting watch stops on cancellation without further reads", async () => {
+  const controller = new AbortController();
+  let reads = 0,
+    approvals = 0;
+  await assert.rejects(
+    pageTool(
+      { action: "watchMeeting" },
+      {
+        signal: controller.signal,
+        choose: (_, en) => en,
+        confirm: async () => {
+          approvals++;
+        },
+        alive: () => true,
+        fail: (reason) => {
+          throw Error(reason);
+        },
+        wc: {
+          getURL: () => "https://example.com/",
+          isDestroyed: () => false,
+          isLoadingMainFrame: () => false,
+          executeJavaScriptInIsolatedWorld: async () => {
+            reads++;
+            setTimeout(() => controller.abort(), 1);
+            return { mic: "Sessiz", controls: [] };
+          },
+        },
+      },
+    ),
+    { name: "AbortError" },
+  );
+  assert.equal(approvals, 1);
+  assert.equal(reads, 1);
+});

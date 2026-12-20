@@ -3,6 +3,9 @@ export const browserRequest = z.strictObject({
   type: z.literal("browser"),
   action: z.enum([
     "open",
+    "connect",
+    "receive",
+    "disconnect",
     "back",
     "forward",
     "read",
@@ -24,6 +27,7 @@ export const browserRequest = z.strictObject({
     "table",
     "pages",
     "meeting",
+    "watchMeeting",
     "fill",
     "press",
     "follow",

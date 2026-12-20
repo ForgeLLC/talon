@@ -1,3 +1,4 @@
+import { launchers } from "./flow.ts";
 import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -5,6 +6,8 @@ import { systemView } from "./system";
 import { advance, effects, extras, flowRequest, routines } from "./flow";
 const active = new Set();
 export function extraRequest(step) {
+  if (launchers.includes(step.action))
+    return { type: "run_tool", tool: step.action };
   const web = {
     openPage: "open",
     readPage: "read",

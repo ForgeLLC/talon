@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { join, isAbsolute, parse } from "node:path";
 import {
@@ -121,11 +123,57 @@ export function stopTriggers() {
   clearTimeout(monitor?.timer);
   monitor = undefined;
 }
+export function windowAppeared(states, item, titles, initial) {
+  const visible = titles.has(item.title);
+  const prior = states.get(item.id);
+  states.set(item.id, visible);
+  if (initial && item.pending) return true;
+  if (!item.pending && prior === false && visible) {
+    item.pending = true;
+    return true;
+  }
+  return false;
+}
+export function linuxTitles(output) {
+  const lines = output.trim().split(/\r?\n/u);
+  if (lines.length > 250) throw Error("full");
+  return new Set(
+    lines
+      .map((line) =>
+        line.match(/^0x[a-f0-9]+\s+-?\d+\s+\S+\s+(.+)$/iu)?.[1].trim(),
+      )
+      .filter(Boolean),
+  );
+}
+async function windowTitles(signal) {
+  signal.throwIfAborted();
+  if (process.platform === "linux") {
+    const { stdout } = await promisify(execFile)("/usr/bin/wmctrl", ["-l"], {
+      signal,
+      timeout: 3000,
+      maxBuffer: 262144,
+      encoding: "utf8",
+      env: { ...process.env, LC_ALL: "C.UTF-8" },
+    });
+    return linuxTitles(stdout);
+  }
+  const { desktopCapturer } = await import("electron");
+  signal.throwIfAborted();
+  const sources = await desktopCapturer.getSources({
+    types: ["window"],
+    thumbnailSize: { width: 0, height: 0 },
+    fetchWindowIcons: false,
+  });
+  signal.throwIfAborted();
+  if (sources.length > 250) throw Error("full");
+  return new Set(sources.map((s) => s.name.trim()));
+}
 export function startTriggers({ home, win, choose, inFocus = () => false }) {
   stopTriggers();
   const active = (monitor = {
     controller: new AbortController(),
     folders: new Map(),
+    windows: new Map(),
   });
   const signal = active.controller.signal;
   let initial = true;
@@ -135,6 +183,7 @@ export function startTriggers({ home, win, choose, inFocus = () => false }) {
     try {
       await exclusive(() =>
         refresh(home, signal, async (items) => {
+          let titles;
           for (const item of items) {
             signal.throwIfAborted();
             if (item.kind === "time") {
@@ -144,6 +193,18 @@ export function startTriggers({ home, win, choose, inFocus = () => false }) {
                   id: item.id,
                   ask: missed && item.missed === "ask",
                 });
+            } else if (item.kind === "window") {
+              try {
+                titles ??= await windowTitles(signal);
+                if (windowAppeared(active.windows, item, titles, initial))
+                  dueIds.push({ id: item.id });
+              } catch {
+                signal.throwIfAborted();
+                items.splice(items.indexOf(item), 1);
+                active.windows.delete(item.id);
+                dueIds.push({ error: true });
+                break;
+              }
             } else {
               try {
                 const observed = newStable(
@@ -174,8 +235,8 @@ export function startTriggers({ home, win, choose, inFocus = () => false }) {
         if (signal.aborted || win.isDestroyed()) return;
         const note = dueIds.some((e) => e.error)
           ? choose(
-              "Klasör izleme durdu. İş akışlarında klasörü yeniden seç.",
-              "Folder monitoring stopped. Select the folder again in Workflows.",
+              "İzleme durdu. İş akışlarında klasör veya pencere iznini denetle.",
+              "Monitoring stopped. Check window or folder permissions in Workflows.",
             )
           : choose(
               "İş akışlarında bekleyen bir öneri var. Otomatik işlem yapılmadı.",
@@ -208,7 +269,18 @@ export function startTriggers({ home, win, choose, inFocus = () => false }) {
 }
 export async function triggerTool(raw, { home, win, signal, choose, confirm }) {
   const req = triggerRequest.parse(raw);
-  let folder, stamp, files;
+  let folder, stamp, files, titles;
+  if (req.action === "window") {
+    await confirm(
+      choose(
+        "Her 12 saniyede pencere başlıklarını yerelde denetle? Yalnız yazdığın başlık kaydedilir.",
+        "Check window titles locally every 12 seconds? Only the entered title is saved.",
+      ) +
+        "\n" +
+        req.title,
+    );
+    titles = await windowTitles(signal);
+  }
   if (req.action === "folder") {
     const { dialog } = await import("electron");
     const pick = await dialog.showOpenDialog(win, {
@@ -239,8 +311,18 @@ export async function triggerTool(raw, { home, win, signal, choose, confirm }) {
       }
       if (index >= 0) items.splice(index, 1);
       monitor?.folders.delete(req.id);
+      monitor?.windows.delete(req.id);
       if (req.action === "remove") return;
       if (items.length >= 8) throw Error("full");
+      if (req.action === "window") {
+        items.push({
+          kind: "window",
+          title: req.title,
+          id: req.id,
+          pending: false,
+        });
+        monitor?.windows.set(req.id, titles.has(req.title));
+      }
       if (req.action === "time")
         items.push({
           id: req.id,

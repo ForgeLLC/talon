@@ -1,3 +1,5 @@
+import { recordNavigation } from "./receipts-store.mjs";
+import { stopReport, receiveReport, openReport } from "./browser-report.mjs";
 import { gridPage } from "./grid.mjs";
 import { BrowserWindow, dialog, screen, session } from "electron";
 import { join } from "node:path";
@@ -12,6 +14,7 @@ export function clearMark() {
   overlay = undefined;
 }
 export function closeTools() {
+  stopReport();
   for (const w of windows.values()) if (!w.isDestroyed()) w.destroy();
   windows.clear();
   selected = undefined;
@@ -26,7 +29,10 @@ const history = z
     }),
   )
   .max(50);
-export async function tools(req, { win, signal, home, choose, confirm, fail }) {
+export async function tools(
+  req,
+  { win, signal, home, choose, confirm, fail, studio },
+) {
   if (req.type === "history" || req.type === "log") {
     const file = join(home, "local-commands.json");
     if (req.clear) {
@@ -134,6 +140,20 @@ export async function tools(req, { win, signal, home, choose, confirm, fail }) {
     }
   }
   if (req.type !== "browser") fail("invalid");
+  if (req.action === "connect") {
+    await confirm(
+      choose(
+        "Chrome uzantısından tek bir yerel rapor almak için 90 saniyelik kod oluştur?",
+        "Create a 90-second code to receive one report from the Chrome extension locally?",
+      ),
+    );
+    return (await openReport(signal)).code;
+  }
+  if (req.action === "disconnect") {
+    stopReport();
+    return "";
+  }
+  if (req.action === "receive") return receiveReport();
   if (req.action === "list")
     return JSON.stringify(
       [...windows]
@@ -189,6 +209,16 @@ export async function tools(req, { win, signal, home, choose, confirm, fail }) {
       stop = () => {
         if (!wc.isDestroyed()) wc.stop();
       };
+    wc.on("did-navigate", (_event, target, status) => {
+      if (status >= 200 && status < 400 && address(target))
+        void recordNavigation(
+          home,
+          typeof studio === "function"
+            ? studio()
+            : (studio ?? { history: false }),
+          target,
+        );
+    });
     signal.addEventListener("abort", stop, { once: true });
     try {
       await wc.loadURL(url);

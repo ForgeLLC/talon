@@ -40,6 +40,16 @@ Verify the matching SHA-256 file before opening. Windows builds have no publishe
 
 ### Portable bar on Linux and macOS
 
+**Version 0.17** adds a Controls tab. Try these steps after expanding the bar.
+
+1. Choose **Controls → Check status** for the downloaded and partial sizes of Whisper Base and Large v3 Turbo Q5. Base is hosted on GitHub. The optional larger multilingual model comes from the ggerganov/whisper.cpp repository on Hugging Face. Both run locally on CPU. Stop a transfer and select the same model again to resume. The downloader restarts if the server ignores byte ranges and verifies SHA-256 before activation. The speech process exits after 90 idle seconds.
+2. In **Assistant**, preview your display and crop or black out a rectangle before sending it. The reviewed frame expires after one minute. With a vision model, ask it to point to a target and rate the location. The overlay never clicks. This works with display captures only. Use **Desktop** for local OCR with line highlighting and a local system voice.
+3. Under **Controls**, save a document location using your OS keyring. Choose a second file to copy beside it without overwriting existing files. Check interrupted actions in the journal before repeating them. A failed startup opens the next session in preview mode with networking disabled for cloud models. Select Normal to exit recovery.
+4. Reload the unpacked **Chrome extension 0.7.0** from the updated package. Pair a tab report from Browser. The report bridge does not grant general control over Chrome. External page actions and browser permissions depend on the selected integration.
+5. Use **System** for window groups and **Bar** for per-display placement and shortcut choices. GNOME can temporarily suppress notification banners with consent. On macOS the focus settings panel opens for manual selection.
+
+Platform limits include Wayland window access, per-application audio routing on macOS, and controls that applications omit from their accessibility trees. Native tests use hosted runners, local fixtures and synthetic desktops. They do not certify physical peripherals or external accounts.
+
 Click the logo to expand the bar. Try **System** or preview **System, wait 500 ms, Calculator**. Application launches require confirmation. Document inspection reads metadata and a checksum from a selected TXT, CSV or Markdown file. Dictation goes to a draft first. **Ask a model** supports temporary keys and optional encrypted credentials for saved profiles. Optionally save a default endpoint and model without credentials. Text requests send the reviewed message. A separate screen question can include one reviewed image.
 
 On macOS, allow Microphone and Screen Recording when using those features. OCR uses Apple Vision. On Linux, use a graphical desktop with GTK and Chromium dependencies, a supported editor or calculator and a working screen capture backend. For OCR on Ubuntu run `sudo apt install tesseract-ocr tesseract-ocr-eng tesseract-ocr-tur`. Desktop and sandbox policies may limit screen capture, positioning and always-on-top behavior. Keep the Chromium sandbox enabled.

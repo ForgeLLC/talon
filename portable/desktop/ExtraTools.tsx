@@ -1,3 +1,5 @@
+import { ReadingPanel } from "./ReadingPanel";
+import { AssistPanel } from "./AssistPanel";
 import { BarPanel } from "./BarPanel";
 import { Organizer } from "./OrganizerPanel";
 import { SystemTools } from "./SystemTools";
@@ -18,6 +20,7 @@ import type { Request } from "./shared";
 import { AccessTools } from "./AccessTools";
 import "./extra.css";
 interface Props {
+  install: (pack: "base" | "turbo") => Promise<void>;
   text: string;
   output: string;
   show: (value: string) => void;
@@ -37,6 +40,7 @@ const frameSchema = z.strictObject({
   image: z.string().base64().max(16000000),
 });
 export function ExtraTools({
+  install,
   text,
   write,
   busy,
@@ -121,9 +125,18 @@ export function ExtraTools({
         return;
       }
       if (typeof r.value !== "string") return;
-      if (req.type === "snapshot")
+      if (
+        req.type === "snapshot" ||
+        (req.type === "assist" && ["crop", "redact"].includes(req.action))
+      )
         review(frameSchema.parse(JSON.parse(r.value)));
-      else if (req.type === "plan") setPlan(r.value);
+      else if (req.type === "vision" && req.pointer) {
+        const r1 = z
+          .object({ id: z.uuid(), text: z.string() })
+          .parse(JSON.parse(r.value));
+        rating(r1.id);
+        tell(r1.text);
+      } else if (req.type === "plan") setPlan(r.value);
       else tell(r.value);
     } catch {
       tell(t("Yanıt okunamadı.", "Could not read response."));
@@ -132,6 +145,8 @@ export function ExtraTools({
       if (req.type === "vision") review(undefined);
     }
   }
+  const [rect, region] = useState({ x: 0, y: 0, w: 50, h: 50 });
+  const [estimate, rating] = useState("");
   const profile = { target, key: apiKey, text };
   const names = tr
     ? [
@@ -149,6 +164,7 @@ export function ExtraTools({
         "Tarayıcı",
         "Dosyalar",
         "Çubuk",
+        "Denetim",
       ]
     : [
         "Assistant",
@@ -165,6 +181,7 @@ export function ExtraTools({
         "Browser",
         "Files",
         "Bar",
+        "Controls",
       ];
   return (
     <details
@@ -237,8 +254,101 @@ export function ExtraTools({
               </button>
             </>
           )}
+          {estimate && (
+            <nav>
+              {[true, false].map((correct) => (
+                <button
+                  key={String(correct)}
+                  disabled={disabled}
+                  onClick={() => {
+                    void run({
+                      type: "assist",
+                      action: "rate",
+                      id: estimate,
+                      correct,
+                    });
+                    rating("");
+                  }}
+                >
+                  {correct
+                    ? t("Doğru hedef", "Correct target")
+                    : t("Yanlış hedef", "Wrong target")}
+                </button>
+              ))}
+            </nav>
+          )}
           {frame && (
             <>
+              <details>
+                <summary>
+                  {t("Kırp veya karart · yüzde", "Crop or redact · percent")}
+                </summary>
+                <nav>
+                  {(["x", "y", "w", "h"] as const).map((k, i) => (
+                    <label key={k}>
+                      {
+                        (tr
+                          ? ["Sol", "Üst", "Genişlik", "Yükseklik"]
+                          : ["Left", "Top", "Width", "Height"])[i]
+                      }
+                      <input
+                        type="number"
+                        min={i < 2 ? 0 : 1}
+                        max={100}
+                        value={rect[k]}
+                        onChange={(e) =>
+                          region({ ...rect, [k]: Number(e.target.value) })
+                        }
+                      />
+                    </label>
+                  ))}
+                  {(["crop", "redact"] as const).map((action) => (
+                    <button
+                      key={action}
+                      disabled={
+                        disabled ||
+                        rect.x + rect.w > 100 ||
+                        rect.y + rect.h > 100
+                      }
+                      onClick={() =>
+                        run({
+                          type: "assist",
+                          action,
+                          id: frame.id,
+                          rect: {
+                            x: rect.x / 100,
+                            y: rect.y / 100,
+                            w: rect.w / 100,
+                            h: rect.h / 100,
+                          },
+                        })
+                      }
+                    >
+                      {action === "crop"
+                        ? t("Kırp", "Crop")
+                        : t("Karart", "Redact")}
+                    </button>
+                  ))}
+                </nav>
+              </details>
+              <button
+                disabled={
+                  disabled || !text.trim() || !(visionModel || target.model)
+                }
+                onClick={() =>
+                  run({
+                    type: "vision",
+                    ...profile,
+                    frame: frame.id,
+                    pointer: true,
+                  })
+                }
+              >
+                {t(
+                  "Modelle ekranda göster · tıklamaz",
+                  "Locate with model · no click",
+                )}
+              </button>
               <img
                 alt={t("Yerel önizleme", "Local preview")}
                 src={"data:image/jpeg;base64," + frame.image}
@@ -271,6 +381,7 @@ export function ExtraTools({
           )}
         </Tabs.Content>
         <Tabs.Content value="1">
+          <ReadingPanel display={display} tr={tr} disabled={disabled} />
           <AnnotateTools
             display={display}
             tr={tr}
@@ -359,6 +470,9 @@ export function ExtraTools({
         </Tabs.Content>
         <Tabs.Content value="13">
           <BarPanel tr={tr} busy={disabled} display={display} />
+        </Tabs.Content>
+        <Tabs.Content value="14">
+          <AssistPanel tr={tr} busy={disabled} install={install} />
         </Tabs.Content>
       </Tabs.Root>
       <div role="status">{working ? t("İşleniyor…", "Working…") : message}</div>

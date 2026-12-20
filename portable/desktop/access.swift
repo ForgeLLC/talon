@@ -19,6 +19,7 @@ struct Request: Decodable {
     let title: String?
     let control: Control?
     let operation: String?
+    let text: String?
 }
 func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
@@ -86,7 +87,7 @@ func geometry(_ element: AXUIElement) -> CGRect? {
     return CGRect(origin:point,size:dimensions)
 }
 if let operation = request.operation, let control = request.control {
-    guard ["locate","wait","reveal"].contains(operation),let element = target,
+    guard ["locate","wait","reveal","write"].contains(operation),let element = target,
           items.filter({$0.name == control.name && $0.role == control.role}).count == 1 else {exit(1)}
     if operation == "reveal" {
         _ = AXUIElementPerformAction(element,"AXScrollToVisible" as CFString)
@@ -97,6 +98,21 @@ if let operation = request.operation, let control = request.control {
           operation != "wait" || attribute(element,"AXEnabled") as? Bool == true,
           NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
           let latest = window(), CFEqual(current,latest), string(latest,"AXTitle") == title else {exit(1)}
+    if operation == "write" {
+        var writable: DarwinBoolean = false
+        guard let text = request.text, safe(text), text.utf16.count <= 128,
+              control.role == "field", control.enabled,
+              attribute(element,"AXEnabled") as? Bool == true,
+              string(element,"AXSubrole") != "AXSecureTextField",
+              AXUIElementIsAttributeSettable(element, "AXValue" as CFString, &writable) == .success, writable.boolValue,
+              attribute(element,"AXValue") as? String == "",
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              let focused = window(), CFEqual(focused, current), string(current,"AXTitle") == title,
+              AXUIElementSetAttributeValue(element, "AXValue" as CFString, text as CFString) == .success,
+              attribute(element,"AXValue") as? String == text else { exit(1) }
+        print("ok")
+        exit(0)
+    }
     let rect = ["x":frame.minX,"y":frame.minY,"width":frame.width,"height":frame.height]
     FileHandle.standardOutput.write(try JSONEncoder().encode(rect))
 } else if let control = request.control {

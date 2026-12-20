@@ -77,3 +77,12 @@ test("Exact role and label locate blocks duplicates, disabled wait targets and c
     /stale/,
   );
 });
+test("Field editing requires one enabled label and distinct permission from button activation", () => {
+  const field = { ...control, role: "field", name: "Name" };
+  const review = (items) => reviewAccess({ ...view, items }).items[0];
+  assert.equal(review([field]).writable, true);
+  assert.equal(review([field]).actionable, false);
+  assert.equal(review([field, { ...field, path: [3] }]).writable, false);
+  assert.equal(review([{ ...field, enabled: false }]).writable, false);
+  assert.equal(review([control]).writable, false);
+});

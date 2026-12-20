@@ -40,6 +40,7 @@ const panels = [
 ] as const;
 export function SystemTools({ tr, busy, display }: Props) {
   const [working, work] = useState(false),
+    [group, setGroup] = useState<string[]>([]),
     [alias, rename] = useState(""),
     [items, update] = useState<Row[]>([]),
     [message, tell] = useState(""),
@@ -52,6 +53,7 @@ export function SystemTools({ tr, busy, display }: Props) {
   useEffect(() => {
     const reset = () => {
       update([]);
+      setGroup([]);
       tell("");
       filter("");
       rename("");
@@ -62,11 +64,13 @@ export function SystemTools({ tr, busy, display }: Props) {
   }, []);
   async function run(action: SystemRequest["action"], id?: string) {
     work(true);
+    setGroup([]);
     tell(t("Bekleniyor…", "Waiting…"));
     try {
       const result = await window.talon.request({
         type: "system",
         action,
+        ids: action === "tile" ? group : undefined,
         alias: action === "setAlias" ? alias.trim() : undefined,
         id,
         display,
@@ -174,6 +178,14 @@ export function SystemTools({ tr, busy, display }: Props) {
           {t("Sistem ayarlarını aç", "Open system settings")}
         </button>
       </nav>
+      {items.some((i) => i.kind === "window") && (
+        <button
+          disabled={disabled || group.length < 2}
+          onClick={() => void run("tile")}
+        >
+          {t("Seçilenleri ekrana diz", "Tile on display")} · {group.length}/6
+        </button>
+      )}
       <div role="status">{message}</div>
       {items.length > 5 && (
         <input
@@ -231,7 +243,28 @@ export function SystemTools({ tr, busy, display }: Props) {
         .filter((r) => r.name.toLowerCase().includes(query.toLowerCase()))
         .map((r) => (
           <div key={r.id}>
-            <p dir="auto">{r.name}</p>
+            {r.kind === "window" ? (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={group.includes(r.id)}
+                  disabled={
+                    disabled || (!group.includes(r.id) && group.length >= 6)
+                  }
+                  onChange={(e) =>
+                    setGroup(
+                      e.target.checked
+                        ? [...group, r.id]
+                        : group.filter((id) => id !== r.id),
+                    )
+                  }
+                />
+                {group.includes(r.id) ? group.indexOf(r.id) + 1 + " · " : ""}
+                {r.name}
+              </label>
+            ) : (
+              <p dir="auto">{r.name}</p>
+            )}
             <nav>
               {r.kind === "window" && !navigator.platform.startsWith("Mac") && (
                 <button

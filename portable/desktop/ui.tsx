@@ -106,9 +106,11 @@ function Dock() {
     [partial, setPartial] = useState(""),
     [localActive, setLocal] = useState(false),
     [paused, setPaused] = useState(false),
+    [spoken, setSpoken] = useState(""),
     [speaking, setSpeaking] = useState(false);
   const remoteAudio = useRef<HTMLAudioElement | null>(null);
   function silence() {
+    setSpoken("");
     speechSynthesis.cancel();
     const old = remoteAudio.current;
     remoteAudio.current = null;
@@ -245,6 +247,7 @@ function Dock() {
     };
   }
   const errors: Record<string, string> = {
+    preview: t("Bu kipte yürütme kapalı.", "Execution disabled in this mode."),
     offline: t(
       "Çevrimdışı kilit açık. Ayarlar → Gizlilik.",
       "Offline lock is on. Settings → Privacy.",
@@ -324,6 +327,15 @@ function Dock() {
           }
         }
         if (r.value.studio) applyStudio(r.value.studio);
+        if (r.value.recovery) {
+          show(
+            r.value.language === "tr"
+              ? "Önceki açılış tamamlanmadı. Denetim bölümünden Normal kipi seçerek çık."
+              : "Previous launch incomplete. Select Normal in Controls to leave recovery mode.",
+          );
+          await resize(true);
+        }
+        await call({ type: "ready" });
         if (r.value.smoke) {
           const job = await call({
             type: "local",
@@ -435,7 +447,11 @@ function Dock() {
         );
       } else show(r.value);
       if (request.type === "install" && prefs)
-        setPrefs({ ...prefs, installed: true });
+        setPrefs({
+          ...prefs,
+          installed: true,
+          whisper: request.pack ?? "base",
+        });
     } catch {
       if (seq.current === id) show(t("Bağlantı kesildi.", "Connection lost."));
     } finally {
@@ -578,7 +594,16 @@ function Dock() {
     );
     u.rate = studio.voice.pace;
     u.voice = v;
-    u.onend = u.onerror = () => setSpeaking(false);
+    u.onboundary = (e) => {
+      if (e.name === "word") {
+        const word = u.text.slice(e.charIndex).match(/^\S+/u)?.[0];
+        if (word) setSpoken(word);
+      }
+    };
+    u.onend = u.onerror = () => {
+      setSpeaking(false);
+      setSpoken("");
+    };
     setSpeaking(true);
     speechSynthesis.speak(u);
   }
@@ -936,6 +961,28 @@ function Dock() {
                       )
                     : t("Tamamlanan", "Completed") + " " + item.at}
                 </small>
+                {item.uncertain && (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        window.confirm(
+                          t(
+                            "Sonucu kontrol ettin mi? Adım tekrar edilmeyecek.",
+                            "Verified the result? This step will be skipped.",
+                          ),
+                        )
+                      )
+                        void run({
+                          type: "queue",
+                          action: "verify",
+                          id: item.id,
+                        });
+                    }}
+                  >
+                    {t("Sonucu doğruladım", "Verified result")}
+                  </button>
+                )}
                 <button
                   disabled={busy || item.uncertain}
                   onClick={() =>
@@ -956,6 +1003,7 @@ function Dock() {
             ))}
           </details>
           <ExtraTools
+            install={(pack) => run({ type: "install", pack })}
             text={text}
             output={output}
             show={show}
@@ -1169,6 +1217,7 @@ function Dock() {
               {t("Uyandırma sözü", "Wake phrase")} · {studio.voice.wake}
             </small>
           )}
+          {speaking && spoken && <mark>{spoken}</mark>}
           <article aria-live="polite">
             {busy
               ? partial || output || state
