@@ -225,3 +225,53 @@ test("Meeting watch stops on cancellation without further reads", async () => {
   assert.equal(approvals, 1);
   assert.equal(reads, 1);
 });
+test("Research links are bounded, reviewed one at a time and reject redirects or unverified responses", async () => {
+  const { researchURL, researchSources, sourceRequestAllowed, sourceVerified } =
+    await import(
+      "data:text/javascript;base64," +
+        Buffer.from(bundle.outputFiles[0].contents).toString("base64")
+    );
+  const url = "https://example.com/page#one";
+  assert.deepEqual(
+    researchSources(
+      "[Page](" + url + ") " + url + ". https://example.org/story_(x)",
+    ),
+    [url, "https://example.org/story_(x)"],
+  );
+  assert.equal(
+    researchSources(Array.from({ length: 20 }, (_, i) => url + i).join(" "))
+      .length,
+    12,
+  );
+  for (const bad of [
+    "http://example.com",
+    "https://user@example.com",
+    "https://127.0.0.1/",
+    "https://0x7f000001",
+    "https://private.local",
+    "https://localhost",
+    "https://example.com:8080",
+    "https://example.com/\u202Efoo",
+  ])
+    assert.equal(researchURL(bad), undefined);
+  assert.equal(
+    sourceRequestAllowed(url, "https://example.com/page", true),
+    true,
+  );
+  assert.equal(
+    sourceRequestAllowed(url, "https://example.com/other", true),
+    false,
+  );
+  assert.equal(
+    sourceRequestAllowed(url, "https://example.com/style", false),
+    true,
+  );
+  assert.equal(
+    sourceRequestAllowed(url, "https://other.org/style", false),
+    false,
+  );
+  assert.equal(sourceVerified(url, url, 200), true);
+  assert.equal(sourceVerified(url, url, 404), false);
+  assert.equal(sourceVerified(url, url, 204), false);
+  assert.equal(sourceVerified(url, url + "changed", 200), false);
+});

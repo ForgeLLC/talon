@@ -1,3 +1,4 @@
+import { reviewVision } from "./provider-drafts.mjs";
 import { drafts, reviewed, clearFailure } from "./provider-drafts.mjs";
 export {
   clearFailure,
@@ -471,3 +472,50 @@ export function providerFetch(
   };
 }
 export { secure, stored, save, location };
+
+const sharedImage = Symbol("reviewedImage");
+export function reviewedImage(req) {
+  return req[sharedImage];
+}
+export async function visionBackup(req, image, ctx) {
+  const next = ctx.studio.profiles.find(
+    (x) => x.label === ctx.studio.routes.visionBackup,
+  )?.target;
+  if (
+    req.type !== "vision" ||
+    reviewed(req) ||
+    !image ||
+    image.id !== req.frame ||
+    image.expires < Date.now() ||
+    !next ||
+    id(next) === id(req.target)
+  )
+    throw Error("chat");
+  permitted(next, ctx);
+  await ctx.confirm(
+    ctx.choose(
+      "Görüntü isteği başarısız. İlk istek ücretli olabilir. Aynı görüntü için yedek modeli incele?",
+      "Vision failed. The first request may be billed. Review a fallback for the same image?",
+    ) +
+      "\n" +
+      next.url +
+      " · " +
+      next.model,
+  );
+  permitted(next, ctx);
+  if (image.expires < Date.now()) throw Error("screen");
+  return ctx.run(
+    reviewVision(
+      {
+        type: "vision",
+        frame: req.frame,
+        text: req.text,
+        target: next,
+        key: await stored(next, ctx),
+        [sharedImage]: image,
+      },
+      image.expires,
+    ),
+    ctx.signal,
+  );
+}

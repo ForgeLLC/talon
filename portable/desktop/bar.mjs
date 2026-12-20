@@ -101,6 +101,7 @@ function bind(win, k) {
     if (
       !globalShortcut.register(combo(k), () => {
         if (!win.isDestroyed()) {
+          if (win.isMinimized()) win.restore();
           win.show();
           win.focus();
         }
@@ -188,7 +189,49 @@ function place(win, display, row, expanded) {
     ),
   );
 }
+const original = new WeakMap();
+function restoreFrame(win) {
+  const previous = original.get(win);
+  if (!previous) return;
+  const area = screen.getDisplayMatching(previous).workArea;
+  win.setBounds(
+    position(
+      area,
+      previous,
+      (previous.x + previous.width / 2 - area.x) / area.width,
+      previous.y - area.y,
+    ),
+  );
+  original.delete(win);
+}
+function moveDock(win, direction) {
+  restoreFrame(win);
+  const b = win.getBounds(),
+    a = screen.getDisplayMatching(b).workArea;
+  const center =
+    direction === "center"
+      ? 0.5
+      : direction === "left"
+        ? (12 + b.width / 2) / a.width
+        : direction === "right"
+          ? 1 - (12 + b.width / 2) / a.width
+          : (b.x + b.width / 2 - a.x) / a.width;
+  const top =
+    direction === "top"
+      ? 12
+      : direction === "bottom"
+        ? a.height - b.height - 12
+        : b.y - a.y;
+  win.setBounds(position(a, b, center, top));
+}
 export function resizeBar(win, expanded) {
+  if (original.has(win)) {
+    if (expanded) {
+      win.setBounds(screen.getDisplayMatching(win.getBounds()).workArea);
+      return;
+    }
+    restoreFrame(win);
+  }
   const b = win.getBounds(),
     d = screen.getDisplayMatching(b),
     a = d.workArea,
@@ -221,7 +264,13 @@ export async function track(win, home) {
   win.on("move", () => {
     clearTimeout(delayed);
     delayed = setTimeout(() => {
-      if (win.isDestroyed() || !win.isVisible()) return;
+      if (
+        win.isDestroyed() ||
+        !win.isVisible() ||
+        original.has(win) ||
+        win.isMinimized()
+      )
+        return;
       const b = win.getBounds(),
         d = screen.getDisplayMatching(b),
         a = d.workArea;
@@ -252,7 +301,19 @@ export async function track(win, home) {
   win.once("closed", () => clearTimeout(delayed));
 }
 export async function bar(req, { win, confirm, choose, signal, fail, native }) {
+  if (req.action === "minimize") win.minimize();
+  if (req.action === "maximize") {
+    if (original.has(win)) restoreFrame(win);
+    else {
+      const b = win.getBounds();
+      if (b.width <= 242) fail("invalid");
+      win.setBounds(screen.getDisplayMatching(b).workArea);
+      original.set(win, b);
+    }
+  }
+  if (req.action === "move") moveDock(win, req.direction);
   if (req.action === "locate" || req.action === "layout") {
+    original.delete(win);
     const display =
       req.display === undefined
         ? screen.getPrimaryDisplay()
@@ -329,6 +390,7 @@ export async function bar(req, { win, confirm, choose, signal, fail, native }) {
   const row = layouts.get(screen.getDisplayMatching(win.getBounds()).id);
   return JSON.stringify({
     until: deadline,
+    maximized: original.has(win),
     gnome,
     system: !!watcher,
     restoreFailed,

@@ -110,6 +110,7 @@ export function ProviderPanel({ value, initial, tr, update }: Props) {
             "summarize",
             "translate",
             "proofread",
+            "visionBackup",
           ] as const
         ).map((kind, i) => (
           <label key={kind}>
@@ -125,6 +126,7 @@ export function ProviderPanel({ value, initial, tr, update }: Props) {
                     "Özet",
                     "Çeviri",
                     "Yazım düzeltme",
+                    "Yedek görüntü",
                   ]
                 : [
                     "Chat",
@@ -136,6 +138,7 @@ export function ProviderPanel({ value, initial, tr, update }: Props) {
                     "Summary",
                     "Translation",
                     "Proofreading",
+                    "Fallback vision",
                   ])[i]
             }
             <select

@@ -2,7 +2,17 @@ import { z } from "zod";
 export const recallKeys = ["Space", "T", "F8", "F9"] as const;
 export const dockWidths = [680, 820, 960] as const;
 const dockWidth = z.union([z.literal(680), z.literal(820), z.literal(960)]);
+export const directions = ["left", "center", "right", "top", "bottom"] as const;
 export const barRequest = z.union([
+  z.strictObject({
+    type: z.literal("bar"),
+    action: z.literal("move"),
+    direction: z.enum(directions),
+  }),
+  z.strictObject({
+    type: z.literal("bar"),
+    action: z.enum(["minimize", "maximize"]),
+  }),
   z.strictObject({
     type: z.literal("bar"),
     action: z.enum(["status", "settings", "locate", "shortcut", "disable"]),
@@ -30,6 +40,7 @@ export const barRequest = z.union([
 ]);
 export const barView = z.strictObject({
   until: z.number(),
+  maximized: z.boolean(),
   shortcut: z.boolean(),
   gnome: z.boolean(),
   system: z.boolean(),

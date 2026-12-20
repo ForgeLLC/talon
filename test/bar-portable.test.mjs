@@ -117,3 +117,31 @@ class Gio:
     assert.equal(output.stdout.trim().replace(/\s+/g, " "), expected);
   }
 });
+test("Dock moves one axis at a time on a negative origin screen and restores after maximize", async () => {
+  bounds = { x: -1000, y: 50, width: 680, height: 720 };
+  for (const [direction, x, y] of [
+    ["left", -1188, 50],
+    ["top", -1188, 12],
+    ["right", -692, 12],
+    ["bottom", -692, 168],
+    ["center", -940, 168],
+  ]) {
+    await call("move", { direction });
+    assert.deepEqual(bounds, { x, y, width: 680, height: 720 });
+  }
+  const old = { ...bounds };
+  assert.equal((await call("maximize")).maximized, true);
+  assert.deepEqual(bounds, { x: -1200, y: 0, width: 1200, height: 900 });
+  assert.equal((await call("maximize")).maximized, false);
+  assert.deepEqual(bounds, old);
+  let minimized = false;
+  win.minimize = () => {
+    minimized = true;
+  };
+  await call("minimize");
+  assert.ok(minimized);
+  await call("maximize");
+  mod.resizeBar(win, false);
+  assert.equal(bounds.width, 242);
+  assert.equal((await call("status")).maximized, false);
+});

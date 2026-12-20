@@ -1,3 +1,6 @@
+import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { routeConfig } from "./speech-services.ts";
 import { login } from "../../runtime/google-login.ts";
 import { secure, stored, save, location } from "./provider-runtime.mjs";
 import { receiptFetch } from "./receipts-store.mjs";
@@ -6,7 +9,7 @@ import { transcribe } from "../../runtime/stt.ts";
 import { checkAudio } from "../../runtime/wav.ts";
 import { speechRequest } from "./speech-services.ts";
 
-export async function speechService(input, ctx, post = fetch) {
+async function transcribeOnce(input, ctx, post = fetch) {
   const {
     signal,
     choose,
@@ -143,6 +146,98 @@ export async function speechService(input, ctx, post = fetch) {
     return response.text;
   } catch {
     validate();
-    return fail("speechService");
+    throw Error("speechService");
+  }
+}
+
+export async function speechService(input, ctx, post = fetch) {
+  const req = speechRequest.safeParse(input);
+  if (!req.success) return ctx.fail("invalid");
+  const { action, role, config } = req.data;
+  if (!["saveRoute", "removeRoute", "inspectRoute", "routed"].includes(action))
+    return transcribeOnce(req.data, ctx, post);
+  const { home, safeStorage, confirm, choose, signal } = ctx;
+  const file = (slot) => join(home, "speech-" + slot + ".enc");
+  const read = async (slot) =>
+    routeConfig.parse(
+      JSON.parse(safeStorage.decryptString(await readFile(file(slot)))),
+    );
+  const describe = (p) =>
+    p.target.model + " · " + p.target.url + " · " + p.target.protocol;
+  if (action === "removeRoute") {
+    await confirm(
+      choose(
+        "Ses rotasını ve anahtarını sil?",
+        "Delete speech route and credential?",
+      ) +
+        " " +
+        role,
+    );
+    signal.throwIfAborted();
+    await rm(file(role), { force: true });
+    return "";
+  }
+  if (!secure(safeStorage)) throw Error("vault");
+  if (action === "inspectRoute") {
+    try {
+      return describe(await read(role));
+    } catch (e) {
+      if (e.code === "ENOENT") return "—";
+      throw Error("vault");
+    }
+  }
+  if (action === "saveRoute") {
+    if (
+      !config ||
+      (config.useSaved
+        ? !config.target.protocol.startsWith("stt-chirp-") || config.key
+        : !config.key && !config.target.protocol.startsWith("stt-gateway-"))
+    )
+      throw Error("invalid");
+    await confirm(
+      choose(
+        "Ses rotası ve anahtar şifreli kaydedilsin mi?",
+        "Store the speech route and credential encrypted?",
+      ) +
+        " " +
+        role +
+        "\n" +
+        describe(config),
+    );
+    signal.throwIfAborted();
+    await save(file(role), safeStorage.encryptString(JSON.stringify(config)));
+    return describe(config);
+  }
+  const primary = await read("primary").catch(() => {
+    throw Error("profile");
+  });
+  const execute = (route) =>
+    transcribeOnce(
+      { ...route, type: "speechService", wav: req.data.wav },
+      ctx,
+      post,
+    );
+  try {
+    return await execute(primary);
+  } catch (error) {
+    if (error.message !== "speechService" || signal.aborted || ctx.offline())
+      throw error;
+    const backup = await read("backup").catch(() => null);
+    if (
+      !backup ||
+      (backup.target.url === primary.target.url &&
+        backup.target.model === primary.target.model)
+    )
+      throw error;
+    await confirm(
+      choose(
+        "Döküm başarısız. İlk istek ücretli olabilir. Yedek sağlayıcıyı incele?",
+        "Transcription failed. The first request may be billed. Review fallback?",
+      ) +
+        "\n" +
+        describe(backup),
+    );
+    signal.throwIfAborted();
+    return execute(backup);
   }
 }

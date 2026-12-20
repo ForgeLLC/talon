@@ -1,3 +1,4 @@
+import { visionBackup, reviewedImage } from "./provider-runtime.mjs";
 import { downloadVerified } from "../../runtime/verified-download";
 import { mkdir, lstat } from "node:fs/promises";
 let downloading = false;
@@ -608,6 +609,7 @@ async function dispatch(req, signal) {
           signal,
         ),
       signal,
+      safeStorage,
     );
   if (req.type === "desktop")
     return perform(req, { signal, win, choose, fail, confirm, native });
@@ -792,7 +794,8 @@ async function dispatch(req, signal) {
   }
   if (["chat", "vision", "plan"].includes(req.type)) {
     const p = req.target;
-    const image = req.type === "vision" ? snapshot : undefined;
+    const image =
+      req.type === "vision" ? (reviewedImage(req) ?? snapshot) : undefined;
     if (
       req.type === "vision" &&
       (!image || image.id !== req.frame || image.expires < Date.now())
@@ -815,6 +818,7 @@ async function dispatch(req, signal) {
         req.text,
     );
     signal.throwIfAborted();
+    if (image && Date.now() > image.expires) fail("screen");
     await reserveCall(p, req.type, providerCtx);
     await beforeProviderDispatch(req);
     signal.throwIfAborted();
@@ -862,11 +866,14 @@ async function dispatch(req, signal) {
       maxOutputTokens: 2048,
       maxRetries: 0,
       abortSignal: signal,
-    }).catch(() => {
+    }).catch(async () => {
+      if (req.type === "vision" && !signal.aborted)
+        return { backup: await visionBackup(req, image, providerCtx) };
       if (req.type === "chat" && !signal.aborted)
         rememberFailure(req, providerCtx);
       return fail("chat");
     });
+    if ("backup" in answer) return answer.backup;
     await recordTokens(p, answer.usage, providerCtx);
     if (image && req.pointer) {
       signal.throwIfAborted();

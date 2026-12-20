@@ -161,3 +161,13 @@ export async function drafts(
   await persist().catch(() => {});
   return result;
 }
+
+export function reviewVision(req, expires) {
+  return {
+    ...req,
+    [internal]: true,
+    [commit]: () => {
+      if (expires < Date.now()) throw Error("screen");
+    },
+  };
+}

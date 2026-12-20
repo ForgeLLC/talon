@@ -219,3 +219,91 @@ test("Hardware estimate distinguishes shared memory and dedicated GPU", () => {
     /exceed/,
   );
 });
+
+test("Vision requires fresh approval, preserves expiry and never reuses primary key", async (t) => {
+  const { ctx, visionBackup, reviewedImage, routeProvider } = await context(t);
+  const next = { ...target, model: "secondary" };
+  ctx.studio.profiles.push({ label: "B", target: next });
+  ctx.studio.routes.visionBackup = "B";
+  ctx.studio.routes.vision = "A";
+  const req = {
+    type: "vision",
+    frame: "a",
+    text: "sample",
+    target,
+    key: "primary",
+  };
+  const image = { id: "a", expires: Date.now() + 60000 };
+  ctx.confirm = async () => {
+    throw Error("declined");
+  };
+  await assert.rejects(visionBackup(req, image, ctx), /declined/);
+  ctx.confirm = async () => {};
+  ctx.run = async (r) => {
+    assert.equal(reviewedImage(r), image);
+    assert.equal((await routeProvider(r, ctx)).target.model, "secondary");
+    assert.equal(r.key, "");
+    return "ok";
+  };
+  assert.equal(await visionBackup(req, image, ctx), "ok");
+  await assert.rejects(visionBackup(req, { ...image, expires: 0 }, ctx));
+});
+test("STT requires renewed fallback approval and isolates saved keys", async (t) => {
+  const { ctx } = await context(t);
+  const file = join(ctx.home, "stt.mjs");
+  await build({
+    entryPoints: ["portable/desktop/speech-services.mjs"],
+    platform: "node",
+    format: "esm",
+    bundle: true,
+    outfile: file,
+  });
+  const { speechService } = await import(pathToFileURL(file).href);
+  Object.assign(ctx, {
+    offline: () => false,
+    fail: (k) => {
+      throw Error(k);
+    },
+  });
+  for (const role of ["primary", "backup"]) {
+    const target =
+      role === "primary"
+        ? {
+            model: "nova-3",
+            name: "Deepgram",
+            protocol: "stt-deepgram-tr",
+            url: "https://api.deepgram.com/v1/listen",
+          }
+        : {
+            name: "Gateway",
+            model: "custom",
+            protocol: "stt-gateway-tr",
+            url: "http://127.0.0.1:8000/v1/audio/transcriptions",
+          };
+    await speechService(
+      {
+        type: "speechService",
+        action: "saveRoute",
+        role,
+        config: { target, key: role, useSaved: false },
+      },
+      ctx,
+    );
+  }
+  let approvals = 0;
+  ctx.confirm = async () => {
+    approvals++;
+  };
+  const result = await speechService(
+    { type: "speechService", action: "routed", wav: wav.toString("base64") },
+    ctx,
+    async (url, init) => {
+      if (new URL(url).hostname === "api.deepgram.com")
+        return new Response("", { status: 503 });
+      assert.equal(approvals, 3);
+      assert.equal(init.headers.Authorization, "Bearer backup");
+      return Response.json({ text: "verified" });
+    },
+  );
+  assert.equal(result, "verified");
+});

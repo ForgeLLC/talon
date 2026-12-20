@@ -135,7 +135,53 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
       }
     }
   }
-  async function send() {
+  async function manageRoute(
+    role: "primary" | "backup",
+    action: "saveRoute" | "inspectRoute" | "removeRoute",
+  ) {
+    const id = ++pending.current;
+    submit(true);
+    tell("");
+    try {
+      const r = await window.talon.request({
+        type: "speechService",
+        role,
+        action,
+        ...(action === "saveRoute"
+          ? {
+              config: {
+                target: {
+                  name,
+                  url,
+                  model: model || custom,
+                  protocol: "stt-" + kind + "-" + language,
+                },
+                key,
+                useSaved: kind === "chirp" && useSaved,
+              },
+            }
+          : {}),
+      });
+      if (id !== pending.current) return;
+      if (!r.ok) throw Error();
+      tell(
+        (role === "primary" ? t("Ana", "Primary") : t("Yedek", "Fallback")) +
+          " · " +
+          (r.value || t("Silindi", "Removed")),
+      );
+    } catch {
+      if (id === pending.current)
+        tell(
+          t(
+            "Adres, anahtar ve sistem kasasını kontrol et.",
+            "Check the URL, credentials and system vault.",
+          ),
+        );
+    } finally {
+      if (id === pending.current) submit(false);
+    }
+  }
+  async function send(routed = false) {
     const id = ++pending.current;
     inFlight.current = true;
     submit(true);
@@ -144,18 +190,22 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
       t("Onay bekleniyor veya işleniyor…", "Awaiting approval or processing…"),
     );
     try {
-      const r = await window.talon.request({
-        type: "speechService",
-        wav,
-        useSaved: kind === "chirp" && useSaved,
-        key,
-        target: {
-          url,
-          name,
-          model: model || custom,
-          protocol: "stt-" + kind + "-" + language,
-        },
-      });
+      const r = await window.talon.request(
+        routed
+          ? { type: "speechService", action: "routed", wav }
+          : {
+              type: "speechService",
+              wav,
+              useSaved: kind === "chirp" && useSaved,
+              key,
+              target: {
+                url,
+                name,
+                model: model || custom,
+                protocol: "stt-" + kind + "-" + language,
+              },
+            },
+      );
       if (pending.current !== id) return;
       if (r.ok && typeof r.value === "string") {
         result(r.value);
@@ -201,6 +251,43 @@ export function SpeechServices({ tr, busy, offline, write }: Props) {
           "Up to 45 seconds. Listen and verify the endpoint before sending. No automatic upload.",
         )}
       </small>
+      <details>
+        <summary>
+          {t("Kayıtlı döküm rotaları", "Saved transcription routes")}
+        </summary>
+        <small>
+          {t(
+            "Aşağıdaki ayarları ve anahtarı şifreli kaydet. Yedek yalnızca kayıtlı rotayla gönderimde, hata ve yeni onay sonrasında kullanılır.",
+            "Save the settings and credential below encrypted. Fallback is available on routed requests only after failure and fresh consent.",
+          )}
+        </small>
+        {(["primary", "backup"] as const).map((role) => (
+          <fieldset key={role} disabled={disabled}>
+            <legend>
+              {role === "primary"
+                ? t("Ana döküm", "Primary transcription")
+                : t("Yedek döküm", "Fallback transcription")}
+            </legend>
+            <nav>
+              <button onClick={() => manageRoute(role, "saveRoute")}>
+                {t("Seçili ayarları kaydet", "Save selected settings")}
+              </button>
+              <button onClick={() => manageRoute(role, "inspectRoute")}>
+                {t("Göster", "Inspect")}
+              </button>
+              <button onClick={() => manageRoute(role, "removeRoute")}>
+                {t("Sil", "Remove")}
+              </button>
+            </nav>
+          </fieldset>
+        ))}
+        <button
+          disabled={disabled || offline || !wav}
+          onClick={() => send(true)}
+        >
+          {t("Kaydı ana rotayla gönder", "Send recording via primary route")}
+        </button>
+      </details>
       <fieldset disabled={disabled}>
         <label>
           {t("Sağlayıcı", "Provider")}

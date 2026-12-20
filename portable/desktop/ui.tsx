@@ -41,6 +41,9 @@ interface QueuedTask {
   text: string;
   at: number;
   uncertain: boolean;
+  next?: string;
+  updated?: number;
+  completed?: string[];
 }
 function Dock() {
   const [studio, setStudio] = useState<Studio>(defaults),
@@ -81,6 +84,13 @@ function Dock() {
     const r = await call({ type: "queue", action: "list" });
     if (r.ok && typeof r.value === "string" && r.value)
       setTasks(JSON.parse(r.value).items);
+    else if (!r.ok && r.error === "vault")
+      show(
+        t(
+          "Görevler için sistem anahtarlığını aç.",
+          "Unlock the OS keyring for queued tasks.",
+        ),
+      );
   }
   const [prefs, setPrefs] = useState<Settings>(),
     [expanded, expand] = useState(false),
@@ -953,6 +963,10 @@ function Dock() {
             {tasks.map((item) => (
               <nav key={item.id}>
                 <small>
+                  {item.updated && new Date(item.updated).toLocaleString()}{" "}
+                  {item.completed?.join(" → ")}{" "}
+                  {item.next && t("Sıradaki · ", "Next · ") + item.next}
+                  <br />
                   {item.text} ·{" "}
                   {item.uncertain
                     ? t(

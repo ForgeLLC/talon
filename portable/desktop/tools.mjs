@@ -1,3 +1,8 @@
+import {
+  researchURL,
+  sourceRequestAllowed,
+  sourceVerified,
+} from "./browser.ts";
 import { recordNavigation } from "./receipts-store.mjs";
 import { stopReport, receiveReport, openReport } from "./browser-report.mjs";
 import { gridPage } from "./grid.mjs";
@@ -7,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { writeFile, readFile, rename, rm } from "node:fs/promises";
 import { z } from "zod";
 import { address, pageTool } from "./browser-page.mjs";
+const researchWindows = new WeakSet();
 const windows = new Map();
 let selected, overlay;
 export function clearMark() {
@@ -167,12 +173,20 @@ export async function tools(
           active: id === selected,
         })),
     );
-  if (req.action === "open") {
+  if (req.action === "open" || req.action === "research") {
+    const research = req.action === "research";
     if (windows.size >= 8) fail("browser");
-    const url = address(req.text);
+    const url = research ? researchURL(req.text) : address(req.text);
     if (!url) fail("invalid");
     await confirm(
-      choose("Ayrı tarayıcıda aç?", "Open in isolated browser?") + "\n" + url,
+      (research
+        ? choose(
+            "Bu doğrulanmamış kaynağın tam adresini siteye gönderip ayrı tarayıcıda aç?",
+            "Send the full URL to this unverified source and open it in the isolated browser?",
+          )
+        : choose("Ayrı tarayıcıda aç?", "Open in isolated browser?")) +
+        "\n" +
+        url,
     );
     signal.throwIfAborted();
     const id = randomUUID();
@@ -181,9 +195,19 @@ export async function tools(
     ses.setPermissionCheckHandler(() => false);
     ses.on("will-download", (e) => e.preventDefault());
     ses.webRequest.onBeforeRequest((details, cb) =>
-      cb({ cancel: !address(details.url) }),
+      cb({
+        cancel: research
+          ? !["GET", "HEAD"].includes(details.method) ||
+            !sourceRequestAllowed(
+              url,
+              details.url,
+              details.resourceType === "mainFrame",
+            )
+          : !address(details.url),
+      }),
     );
     const browser = new BrowserWindow({
+      show: !research,
       width: 1040,
       height: 740,
       autoHideMenuBar: true,
@@ -196,6 +220,7 @@ export async function tools(
       },
     });
     browser.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    if (research) researchWindows.add(browser);
     windows.set(id, browser);
     selected = id;
     browser.on("focus", () => {
@@ -209,7 +234,9 @@ export async function tools(
       stop = () => {
         if (!wc.isDestroyed()) wc.stop();
       };
+    let responseStatus = 0;
     wc.on("did-navigate", (_event, target, status) => {
+      responseStatus = status;
       if (status >= 200 && status < 400 && address(target))
         void recordNavigation(
           home,
@@ -223,6 +250,10 @@ export async function tools(
     try {
       await wc.loadURL(url);
       signal.throwIfAborted();
+      if (research) {
+        if (!sourceVerified(url, wc.getURL(), responseStatus)) fail("browser");
+        browser.show();
+      }
       return wc.getURL();
     } catch (e) {
       if (!browser.isDestroyed()) browser.destroy();
@@ -234,6 +265,11 @@ export async function tools(
   const current = req.id ?? selected;
   const browser = windows.get(current);
   if (!browser || browser.isDestroyed()) fail("browser");
+  if (
+    researchWindows.has(browser) &&
+    ["apply", "fill", "press", "follow", "pages"].includes(req.action)
+  )
+    fail("browser");
   if (req.action === "select") {
     selected = current;
     browser.show();

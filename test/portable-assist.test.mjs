@@ -143,7 +143,7 @@ test("Encrypted reference, changed target and no replace copy", async (t) => {
     isEncryptionAvailable: () => true,
     getSelectedStorageBackend: () => "gnome_libsecret",
     encryptString: (s) => Buffer.from(s).reverse(),
-    decryptString: (b) => b.reverse().toString(),
+    decryptString: (b) => Buffer.from(b).reverse().toString(),
   };
   const target = join(home, "sample.txt"),
     folder = join(home, "another"),
@@ -232,4 +232,48 @@ test("The shared signed downloader verifies partial files, channel and signature
   assert.equal((await dispatch()).name, name);
   assert.equal(await readFile(join(home, name), "utf8"), "verified");
   assert.equal((await dispatch()).name, name);
+});
+
+test("The encrypted queue migrates legacy tasks and tracks interrupted steps", async (t) => {
+  const home = await fixture(t),
+    signal = new AbortController().signal;
+  const { queue } = await module("queue");
+  const vault = {
+    isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => "kwallet6",
+    encryptString: (s) => Buffer.from(s).reverse(),
+    decryptString: (b) => Buffer.from(b).reverse().toString(),
+  };
+  const old = await queue(
+    home,
+    { action: "add", text: "system, editor" },
+    null,
+    signal,
+  );
+  const { id } = JSON.parse(old).items[0];
+  const invoke = (action, dispatch) =>
+    queue(home, { action, id }, dispatch, signal, vault);
+  await invoke("list");
+  await assert.rejects(readFile(join(home, "tasks.json")), /ENOENT/);
+  assert.equal(
+    (await readFile(join(home, "tasks.enc"), "utf8")).includes("system"),
+    false,
+  );
+  await assert.rejects(
+    invoke("run", async (_, offset, checkpoint) => {
+      assert.equal(offset, 0);
+      await checkpoint(1, false);
+      await checkpoint(1, true);
+      throw Error("interrupted");
+    }),
+    /interrupted/,
+  );
+  const item = JSON.parse(await invoke("list")).items[0];
+  assert.deepEqual(item.completed, ["observe"]);
+  assert.equal(item.next, "editor");
+  await assert.rejects(
+    invoke("run", () => assert.fail()),
+    /uncertain/,
+  );
+  assert.deepEqual(JSON.parse(await invoke("verify")).items, []);
 });

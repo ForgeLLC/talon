@@ -1,3 +1,4 @@
+import { ResearchLinks } from "./ResearchLinks";
 import { Downloads } from "../../src/Downloads";
 import { ReadingPanel } from "./ReadingPanel";
 import { AssistPanel } from "./AssistPanel";
@@ -41,6 +42,7 @@ const frameSchema = z.strictObject({
   image: z.string().base64().max(16000000),
 });
 export function ExtraTools({
+  output,
   install,
   text,
   write,
@@ -220,6 +222,12 @@ export function ExtraTools({
           ))}
         </Tabs.List>
         <Tabs.Content value="0">
+          <ResearchLinks
+            tr={tr}
+            text={output}
+            busy={disabled}
+            offline={offline}
+          />
           <small>
             {t(
               "Aşağıya bir istek yaz. Modeli “Modele sor” bölümünden seç.",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import type { z } from "zod";
 import { recallKeys, dockWidths, barView, type barRequest } from "./bar";
 export function BarPanel({
@@ -42,9 +42,78 @@ export function BarPanel({
     );
     return () => clearTimeout(timer);
   }, [info]);
+  const movements = [
+    ["left", "Sola", "Left", "ArrowLeft"],
+    ["center", "Ortala", "Center", "C"],
+    ["right", "Sağa", "Right", "ArrowRight"],
+    ["top", "Yukarı", "Up", "ArrowUp"],
+    ["bottom", "Aşağı", "Down", "ArrowDown"],
+  ] as const;
+  function shortcut(e: KeyboardEvent<HTMLFieldSetElement>) {
+    if (
+      busy ||
+      pending ||
+      e.repeat ||
+      e.nativeEvent.isComposing ||
+      !e.altKey ||
+      !e.shiftKey ||
+      e.ctrlKey ||
+      e.metaKey
+    )
+      return;
+    const move = movements.find(
+      (i) => i[3].toLowerCase() === e.key.toLowerCase(),
+    );
+    const action =
+      e.key === "Enter"
+        ? "maximize"
+        : e.key.toLowerCase() === "m"
+          ? "minimize"
+          : null;
+    if (!move && !action) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (move) void run({ type: "bar", action: "move", direction: move[0] });
+    else if (action) void run({ type: "bar", action });
+  }
   return (
-    <fieldset disabled={busy || pending}>
+    <fieldset onKeyDown={shortcut} disabled={busy || pending}>
       <legend>{t("Çubuk ve odak", "Bar and focus")}</legend>
+      <small>
+        {t(
+          "Bu grupta Alt + Shift ile oklar, C, M veya Enter",
+          "In this group use Alt + Shift with arrows, C, M or Enter",
+        )}
+      </small>
+      <nav aria-label={t("Pencereyi düzenle", "Arrange window")}>
+        {movements.map(([direction, local, en, key]) => (
+          <button
+            type="button"
+            key={direction}
+            aria-keyshortcuts={"Alt+Shift+" + key}
+            title={"Alt + Shift + " + key}
+            onClick={() => run({ type: "bar", action: "move", direction })}
+          >
+            {t(local, en)}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-keyshortcuts="Alt+Shift+M"
+          onClick={() => run({ type: "bar", action: "minimize" })}
+        >
+          {t("Simge durumuna küçült", "Minimize")}
+        </button>
+        <button
+          type="button"
+          aria-keyshortcuts="Alt+Shift+Enter"
+          onClick={() => run({ type: "bar", action: "maximize" })}
+        >
+          {info?.maximized
+            ? t("Geri yükle", "Restore")
+            : t("Büyüt", "Maximize")}
+        </button>
+      </nav>
       <nav>
         <button onClick={() => run({ type: "bar", action: "locate", display })}>
           {t("Seçilen ekrana taşı", "Move to selected display")}

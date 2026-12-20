@@ -48,6 +48,8 @@ Verify the matching SHA-256 file before opening. Windows builds have no publishe
 4. Reload the unpacked **Chrome extension 0.7.0** from the updated package. Pair a tab report from Browser. The report bridge does not grant general control over Chrome. External page actions and browser permissions depend on the selected integration.
 5. Use **System** for window groups and **Bar** for per-display placement and shortcut choices. GNOME can temporarily suppress notification banners with consent. On macOS the focus settings panel opens for manual selection.
 
+Use the OS keyring to unlock queued commands. Talon migrates saved task checkpoints to encrypted storage after verifying the ciphertext. In Speech services, store separate primary and backup transcription profiles for reviewed WAV submissions. Continuous dictation stays local. Fallback requests for text, speech output, vision or transcription each need approval. Select a research link in Assistant to review and open its exact HTTPS address in an isolated window.
+
 The **Downloads** tab accepts signed model and archive manifests using the same Ed25519 verification engine as Windows. Obtain the public key separately from a trusted source. Pause and resubmit the same signed manifest to resume. Archives are saved without execution.
 
 Platform limits include Wayland window access, per-application audio routing on macOS, and controls that applications omit from their accessibility trees. Native tests use hosted runners, local fixtures and synthetic desktops. They do not certify physical peripherals or external accounts.

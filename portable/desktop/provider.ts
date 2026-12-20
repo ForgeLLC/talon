@@ -8,6 +8,7 @@ export const routes = z.strictObject({
   tts: label,
   fallback: label,
   ttsBackup: label,
+  visionBackup: label,
   summarize: label,
   translate: label,
   proofread: label,
