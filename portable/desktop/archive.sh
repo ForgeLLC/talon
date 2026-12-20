@@ -31,7 +31,9 @@ if [[ -n "${RUNNER_TEMP:-}" && -x "$RUNNER_TEMP/office/bin/python" ]]; then
   (
     cd "$work"
     printf 'City,Amount\nAnkara,5\n' > fixture.csv
-    "$python" -I -c 'import json,os; print(json.dumps(dict(op=81,path=os.path.realpath("fixture.csv"))))' | "$python" -I -X utf8 "$resources/office_cli.py" | "$python" -I -c 'import sys,json; result=json.load(sys.stdin); assert result.get("rows") and not result.get("error"),result'
+    mkdir TalonOffice
+    cd TalonOffice
+    "$python" -I -c 'import json,os; print(json.dumps(dict(op=82,arg="B",path=os.path.realpath("../fixture.csv"))))' | "$python" -I -X utf8 "$resources/office_cli.py" | "$python" -I -c 'import sys,json; result=json.load(sys.stdin); assert result.get("folder") and not result.get("error"),result'
   )
 fi
 shasum -a 256 "$file" > "$file.sha256"
