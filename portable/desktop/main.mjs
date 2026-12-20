@@ -19,11 +19,13 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { approvedDocument, session } from "../../runtime/bridge/jobs.mjs";
 import { checkAudio } from "../../runtime/wav";
+import { profile } from "../../src/profile";
 import { ipc, parseSteps } from "./shared";
 import { z } from "zod";
 app.setName("Talon");
 const home = app.getPath("userData"),
   model = join(home, "ggml-base.bin"),
+  savedModel = join(home, "model.json"),
   prefs = join(home, "preferences.json");
 const index = join(__dirname, "index.html"),
   url = pathToFileURL(index).href;
@@ -114,7 +116,8 @@ async function install(signal) {
   return choose("Whisper hazır.", "Whisper is ready.");
 }
 async function local(req, signal) {
-  const steps = parseSteps(req.text);
+  const offset = req.offset ?? 0;
+  const steps = parseSteps(req.text).slice(offset);
   if (req.preview) return choose("Önizleme · ", "Preview · ") + req.text;
   if (steps.some((s) => ["calculator", "editor"].includes(s.action)))
     await confirm(
@@ -140,6 +143,9 @@ async function local(req, signal) {
     const stop = () => job.close();
     signal.addEventListener("abort", stop, { once: true });
     try {
+      if (req.checkpoint && ["editor", "calculator"].includes(step.action))
+        await req.checkpoint(offset + results.length, true);
+      signal.throwIfAborted();
       const task = await job.call("talon_run_task", { steps: [step] });
       const result = await job.wait(task.id);
       if (result.status !== "completed")
@@ -150,6 +156,7 @@ async function local(req, signal) {
           steps.length
         );
       results.push(...result.results);
+      if (req.checkpoint) await req.checkpoint(offset + results.length, false);
     } finally {
       signal.removeEventListener("abort", stop);
       job.close();
@@ -177,9 +184,32 @@ async function local(req, signal) {
     .join("\n");
 }
 import { setTimeout as delay } from "node:timers/promises";
+import { queue } from "./queue.mjs";
 import { perform } from "./action.mjs";
 import { tools } from "./tools.mjs";
 async function run(req, signal) {
+  if (req.type === "profile") {
+    if (!req.target) {
+      await rm(savedModel, { force: true });
+      return choose("Kayıt silindi.", "Saved model removed.");
+    }
+    await writeFile(savedModel, JSON.stringify(req.target), { mode: 0o600 });
+    return choose(
+      "Model kaydedildi. Anahtar oturumluk.",
+      "Model saved. Key stays in this session.",
+    );
+  }
+  if (req.type === "queue")
+    return queue(
+      home,
+      req,
+      (text, offset, checkpoint) =>
+        run(
+          { type: "local", preview: false, text, offset, checkpoint },
+          signal,
+        ),
+      signal,
+    );
   if (req.type === "desktop")
     return perform(req, { signal, win, choose, fail, confirm, native });
   if (["export", "browser", "mark", "history"].includes(req.type))
@@ -386,6 +416,9 @@ app
             dark,
             platform: process.platform,
             installed: await hasModel(),
+            saved: await readFile(savedModel, "utf8")
+              .then((raw) => profile.parse(JSON.parse(raw)))
+              .catch(() => undefined),
             smoke,
           };
         else if (req.type === "save") {

@@ -25,7 +25,19 @@ declare global {
   }
 }
 const call = window.talon.request;
+interface QueuedTask {
+  id: string;
+  text: string;
+  at: number;
+  uncertain: boolean;
+}
 function Dock() {
+  const [tasks, setTasks] = useState<QueuedTask[]>([]);
+  async function reloadTasks() {
+    const r = await call({ type: "queue", action: "list" });
+    if (r.ok && typeof r.value === "string" && r.value)
+      setTasks(JSON.parse(r.value).items);
+  }
   const [prefs, setPrefs] = useState<Settings>(),
     [expanded, expand] = useState(false),
     [text, write] = useState(""),
@@ -52,6 +64,7 @@ function Dock() {
     [paused, setPaused] = useState(false),
     [speaking, setSpeaking] = useState(false);
   async function refresh() {
+    await reloadTasks();
     const result = await call({ type: "screens" });
     if (result.ok && typeof result.value === "string" && result.value)
       setScreens(JSON.parse(result.value));
@@ -65,8 +78,10 @@ function Dock() {
       show(t("Mikrofon bulunamadı.", "Microphone unavailable."));
     }
   }
+  const finishDictation = useRef<() => void>(() => {});
   async function dictate(id: number, fail: () => void) {
     let pending: string[] = [],
+      finishing = false,
       working = false,
       preview = "",
       revision = 0;
@@ -93,6 +108,10 @@ function Dock() {
         if (id === seq.current) show(errors.audio);
       } finally {
         working = false;
+        if (finishing && id === seq.current) {
+          work(false);
+          setPartial("");
+        }
       }
     };
     const end = await listen({
@@ -130,6 +149,16 @@ function Dock() {
         void processAudio();
       },
     });
+    finishDictation.current = () => {
+      listening(false);
+      preview = "";
+      finishing = true;
+      end.finish();
+      if (!working) {
+        work(false);
+        setPartial("");
+      }
+    };
     return () => {
       pending = [];
       preview = "";
@@ -137,6 +166,11 @@ function Dock() {
     };
   }
   const errors: Record<string, string> = {
+    uncertain: t(
+      "Son adım belirsiz. Sonucu kontrol et. Otomatik tekrar kapalı.",
+      "Check the last step. Automatic replay is blocked.",
+    ),
+    full: t("Kuyruk dolu.", "Queue full."),
     desktop: t(
       "Erişilebilirlik izni, X11/xdotool veya kısayol kullanılamıyor.",
       "Check Accessibility permission, X11/xdotool and shortcut availability.",
@@ -185,12 +219,27 @@ function Dock() {
       .then(async (r) => {
         if (!r.ok || typeof r.value === "string") throw Error();
         setPrefs(r.value);
+        if (r.value.saved) {
+          const target = r.value.saved;
+          const i = presets.findIndex(
+            (item) =>
+              item.name === target.name && item.protocol === target.protocol,
+          );
+          if (i >= 0) {
+            pick(i);
+            endpoint(target.url);
+            select(target.model);
+          }
+        }
         if (r.value.smoke) {
           const job = await call({
             type: "local",
             text: "system",
             preview: false,
           });
+          const screens = await call({ type: "screens" });
+          const expanded = await call({ type: "resize", expanded: true });
+          const collapsed = await call({ type: "resize", expanded: false });
           const preview = await call({
             type: "local",
             text: "calculator",
@@ -203,6 +252,9 @@ function Dock() {
           });
           if (
             job.ok &&
+            screens.ok &&
+            expanded.ok &&
+            collapsed.ok &&
             typeof job.value === "string" &&
             job.value.includes("CPU") &&
             preview.ok &&
@@ -244,7 +296,10 @@ function Dock() {
     const id = ++seq.current;
     work(true);
     show("");
-    setLocal(request.type === "local" && !request.preview);
+    setLocal(
+      (request.type === "local" && !request.preview) ||
+        (request.type === "queue" && request.action === "run"),
+    );
     setPaused(false);
     setSpeaking(false);
     speechSynthesis.cancel();
@@ -252,6 +307,7 @@ function Dock() {
       const r = await call(request);
       if (seq.current !== id) return;
       if (!r.ok) {
+        if (request.type === "queue") void reloadTasks();
         show(
           errors[r.error] ||
             t(
@@ -262,6 +318,12 @@ function Dock() {
         return;
       }
       if (typeof r.value !== "string") return;
+      if (request.type === "queue") {
+        const { items, message } = JSON.parse(r.value);
+        setTasks(items);
+        show(message || t("Kuyruk güncellendi.", "Queue updated."));
+        return;
+      }
       if (request.type === "audio") {
         write(r.value);
         show(
@@ -284,8 +346,7 @@ function Dock() {
   }
   async function voice() {
     if (mic && continuous) {
-      stop();
-      show(t("Dikte durdu.", "Dictation stopped."));
+      finishDictation.current();
       return;
     }
     if (mic) {
@@ -599,6 +660,46 @@ function Dock() {
                 </button>
               ))}
             </nav>
+            <nav>
+              <button
+                disabled={busy || chat || !text.trim()}
+                onClick={() => run({ type: "queue", action: "add", text })}
+              >
+                {t("Yerel komutu sıraya ekle", "Queue local command")}
+              </button>
+              <button disabled={busy} onClick={() => void reloadTasks()}>
+                {t("Kuyruğu yenile", "Refresh queue")} · {tasks.length}
+              </button>
+            </nav>
+            {tasks.map((item) => (
+              <nav key={item.id}>
+                <small>
+                  {item.text} ·{" "}
+                  {item.uncertain
+                    ? t(
+                        "Sonuç belirsiz · Tekrar engellendi",
+                        "Uncertain · Retry blocked",
+                      )
+                    : t("Tamamlanan", "Completed") + " " + item.at}
+                </small>
+                <button
+                  disabled={busy || item.uncertain}
+                  onClick={() =>
+                    run({ type: "queue", action: "run", id: item.id })
+                  }
+                >
+                  {item.at ? t("Devam", "Resume") : t("Başlat", "Start")}
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    run({ type: "queue", action: "remove", id: item.id })
+                  }
+                >
+                  {t("Kaldır", "Remove")}
+                </button>
+              </nav>
+            ))}
           </details>
           {chat ? (
             <fieldset disabled={busy}>
@@ -645,6 +746,26 @@ function Dock() {
                 value={key}
                 onChange={(e) => secret(e.target.value)}
               />
+              <button
+                type="button"
+                onClick={() =>
+                  run({
+                    type: "profile",
+                    target: { ...presets[preset], model, url },
+                  })
+                }
+              >
+                {t("Anahtarsız kaydet", "Save without key")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  secret("");
+                  void run({ type: "profile", target: null });
+                }}
+              >
+                {t("Kaydı unut", "Forget saved model")}
+              </button>
             </fieldset>
           ) : (
             <>

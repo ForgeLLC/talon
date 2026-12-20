@@ -1,13 +1,25 @@
 import { z } from "zod";
 import { profile } from "../../src/profile";
-export const ipc = z.discriminatedUnion("type", [
+export const ipc = z.union([
   z.strictObject({ type: z.literal("settings") }),
+  z.strictObject({ type: z.literal("profile"), target: profile.nullable() }),
   z.strictObject({
     type: z.literal("save"),
     language: z.enum(["tr", "en"]),
     dark: z.boolean(),
   }),
   z.strictObject({ type: z.literal("resize"), expanded: z.boolean() }),
+  z.strictObject({
+    type: z.literal("queue"),
+    action: z.literal("add"),
+    text: z.string().min(1).max(600),
+  }),
+  z.strictObject({ type: z.literal("queue"), action: z.literal("list") }),
+  z.strictObject({
+    type: z.literal("queue"),
+    action: z.enum(["remove", "run"]),
+    id: z.uuid(),
+  }),
   z.strictObject({ type: z.literal("quit") }),
   z.strictObject({ type: z.literal("stop") }),
   z.strictObject({
@@ -64,6 +76,7 @@ export interface Settings {
   installed: boolean;
   platform: string;
   smoke: boolean;
+  saved?: z.infer<typeof profile>;
 }
 export type Result =
   { ok: true; value: string | Settings } | { ok: false; error: string };

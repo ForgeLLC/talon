@@ -72,3 +72,56 @@ test("Portable desktop accepts only reviewed single-line actions", () => {
   );
   assert.ok(ipc.safeParse({ type: "ocr", display: -1 }).success);
 });
+
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+test("Saved queue resumes at the checkpoint and refuses uncertain replay", async () => {
+  const home = await mkdtemp(join(tmpdir(), "talon-queue-"));
+  try {
+    const buildResult = await build({
+      entryPoints: ["portable/desktop/queue.mjs"],
+      bundle: true,
+      platform: "node",
+      write: false,
+      format: "esm",
+    });
+    const { queue } = await import(
+      "data:text/javascript;base64," +
+        Buffer.from(buildResult.outputFiles[0].contents).toString("base64")
+    );
+    const { signal } = new AbortController();
+    const call = (request, run) => queue(home, request, run, signal);
+    const { items } = JSON.parse(
+      await call({ action: "add", text: "system, calculator" }),
+    );
+    const request = { action: "run", id: items[0].id };
+    await assert.rejects(
+      call(request, async (_, at, save) => {
+        assert.equal(at, 0);
+        await save(1, false);
+        throw Error("stopped");
+      }),
+      /stopped/,
+    );
+    await assert.rejects(
+      call(request, async (_, at, save) => {
+        assert.equal(at, 1);
+        await save(1, true);
+        throw Error("crash");
+      }),
+      /crash/,
+    );
+    await assert.rejects(
+      call(request, () => assert.fail()),
+      /uncertain/,
+    );
+    assert.deepEqual(
+      JSON.parse(await call({ ...request, action: "remove" })).items,
+      [],
+    );
+    await assert.rejects(call({ action: "add", text: "shell" }), /commands/);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
