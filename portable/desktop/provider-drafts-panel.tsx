@@ -27,6 +27,7 @@ export function DraftPanel({
   onFallback,
 }: Props) {
   const [items, setItems] = useState<z.infer<typeof draftInfo>[]>([]),
+    [loaded, setLoaded] = useState(false),
     [message, tell] = useState(""),
     [working, work] = useState(false),
     [review, setReview] = useState<{ id: string; text: string }>();
@@ -68,6 +69,11 @@ export function DraftPanel({
     try {
       const r = await window.talon.request(req);
       if (!r.ok) {
+        if (req.action === "sendDraft") {
+          setReview(undefined);
+          setItems([]);
+          setLoaded(false);
+        }
         tell(
           errors[r.error] ||
             t(
@@ -93,6 +99,7 @@ export function DraftPanel({
       }
       setReview(undefined);
       setItems(z.array(draftInfo).parse(JSON.parse(r.value)));
+      setLoaded(true);
       if (req.action === "enqueue")
         tell(t("Şifreli taslak eklendi.", "Encrypted draft added."));
     } catch {
@@ -131,7 +138,8 @@ export function DraftPanel({
         }}
       >
         <summary>
-          {t("Şifreli taslaklar", "Encrypted drafts")} · {items.length}
+          {t("Şifreli taslaklar", "Encrypted drafts")}
+          {loaded && ` · ${items.length}`}
         </summary>
         <small>
           {t(

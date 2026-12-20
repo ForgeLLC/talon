@@ -84,6 +84,8 @@ export const routine = z
   .strictObject({
     id: z.uuid(),
     definition: plan,
+    previous: z.uuid().optional(),
+    revision: z.number().int().min(1).max(1000000).default(1),
     index: z.number().int().min(0).max(16),
     answer: z.boolean().nullable(),
     pending: z.boolean(),
@@ -104,6 +106,7 @@ export const flowRequest = z.union([
   z.strictObject({
     type: z.literal("flow"),
     action: z.literal("save"),
+    previous: z.uuid().optional(),
     definition: plan,
   }),
   z.strictObject({ ...mutation, action: z.enum(["step", "remove", "verify"]) }),

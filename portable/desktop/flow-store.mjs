@@ -74,7 +74,11 @@ export async function flow(home, raw, run, signal, dispatch) {
     signal.throwIfAborted();
     if (req.action === "save") {
       if (items.length >= 20) throw Error("full");
+      const previous = items.find((i) => i.id === req.previous);
+      if (req.previous && (!previous || previous.pending)) throw Error("stale");
       items.unshift({
+        previous: req.previous,
+        revision: (previous?.revision ?? 0) + 1,
         id: randomUUID(),
         definition: req.definition,
         index: 0,

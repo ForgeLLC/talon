@@ -161,3 +161,28 @@ test("Browser and local tools route through the reviewed dispatcher with stale a
   });
   assert.equal(done.index, 3);
 });
+
+test("Workflow revisions retain the previous definition and start independently", async (t) => {
+  const call = await fixture(t);
+  const first = await call({
+    action: "save",
+    definition: { name: "A", steps },
+  });
+  const second = await call({
+    action: "save",
+    previous: first.id,
+    definition: { name: "B", steps: [steps[3]] },
+  });
+  assert.equal(second.revision, 2);
+  assert.equal(second.previous, first.id);
+  assert.notEqual(second.id, first.id);
+  assert.equal(second.index, 0);
+  assert.equal(
+    (await call({ action: "remove", id: second.id, index: 0 })).definition.name,
+    "A",
+  );
+  await assert.rejects(
+    call({ action: "save", previous: second.id, definition: first.definition }),
+    /stale/,
+  );
+});

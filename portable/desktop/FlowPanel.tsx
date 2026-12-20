@@ -15,6 +15,7 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
   const t = (a: string, b: string) => (tr ? a : b);
   const [items, setItems] = useState<Routine[]>([]),
     [name, setName] = useState(""),
+    [previous, base] = useState<string>(),
     [steps, setSteps] = useState<Step[]>([blank]),
     [working, work] = useState(false),
     [message, tell] = useState("");
@@ -107,6 +108,7 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
       setItems(data.items);
       tell(data.message);
       if (req.action === "save") {
+        base(undefined);
         setName("");
         setSteps([blank]);
       }
@@ -145,18 +147,53 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
       <TriggersPanel tr={tr} items={items} busy={blocked} />
       {items.map((item) => {
         const { id, index, definition } = item,
+          prior = items.find((i) => i.id === item.previous),
           current = definition.steps[index],
           command = { type: "flow" as const, id, index };
         return (
           <details key={id}>
             <summary>
-              {definition.name} · {index}/{definition.steps.length} ·{" "}
+              {definition.name} · v{item.revision} · {index}/
+              {definition.steps.length} ·{" "}
               {current
                 ? item.pending
                   ? t("Doğrulama gerekli", "Verify result")
                   : label(current.action)
                 : t("Tamamlandı", "Completed")}
             </summary>
+            {prior && (
+              <details>
+                <summary>
+                  {t("Sürümleri karşılaştır", "Compare versions")} ·{" "}
+                  {prior.definition.name} v{prior.revision}
+                </summary>
+                {Array.from(
+                  {
+                    length: Math.max(
+                      prior.definition.steps.length,
+                      definition.steps.length,
+                    ),
+                  },
+                  (_, i) => {
+                    const before = prior.definition.steps[i],
+                      after = definition.steps[i];
+                    const render = (step?: Step) =>
+                      step
+                        ? [label(step.action), step.when, step.prompt]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : "—";
+                    return JSON.stringify(before) ===
+                      JSON.stringify(after) ? null : (
+                      <p key={i}>
+                        {i + 1}. <del>{render(before)}</del> →{" "}
+                        <ins>{render(after)}</ins>
+                      </p>
+                    );
+                  },
+                )}
+              </details>
+            )}
             <ol>
               {definition.steps.map((s, i) => (
                 <li key={i} aria-current={i === index ? "step" : undefined}>
@@ -215,6 +252,7 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
                 <button
                   disabled={blocked}
                   onClick={() => {
+                    base(id);
                     setName(definition.name);
                     setSteps(definition.steps);
                   }}
@@ -239,7 +277,19 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
           </details>
         );
       })}
-      <h3>{t("Yeni iş akışı", "New workflow")}</h3>
+      <h3>
+        {previous
+          ? t("Yeni sürüm", "New version")
+          : t("Yeni iş akışı", "New workflow")}
+      </h3>
+      {previous && (
+        <button disabled={blocked} onClick={() => base(undefined)}>
+          {t(
+            "Bağımsız kopya olarak kaydetmek için ayır",
+            "Detach to save as independent copy",
+          )}
+        </button>
+      )}
       <small>
         {t(
           "Koşullu adımlar son sorunun yanıtını kullanır. Her adım ayrı çalışır.",
@@ -377,7 +427,12 @@ export function FlowPanel({ tr, busy }: { tr: boolean; busy: boolean }) {
           className="primary"
           disabled={blocked || !valid.success}
           onClick={() =>
-            send({ type: "flow", action: "save", definition: { name, steps } })
+            send({
+              type: "flow",
+              action: "save",
+              previous,
+              definition: { name, steps },
+            })
           }
         >
           {t("İş akışını kaydet", "Save workflow")}
